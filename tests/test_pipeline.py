@@ -70,6 +70,23 @@ def test_lab_flag_disagreement_is_check():
     assert r["status"] == "check"
 
 
+def test_decimal_shift_guard():
+    # WBC 79 (x10^3/uL) is >5x the upper limit, and 7.9 is in range: likely a lost decimal point.
+    wbc = dict(analyte="wbc", printed_name="WBC", unit="10^3/µL", unit_text="10^3/µL")
+    r = evaluate_row(row(value=79.0, value_text="79", **wbc), 40, "male")
+    assert r["status"] == "check" and "possible misplaced decimal point" in r["check_reasons"]
+    assert r["read"] == pipeline.READ_UNCERTAIN
+    # Hemoglobin 1.2 g/dL: below 1/5 of the lower limit, and 12 is within the female range.
+    r = evaluate_row(row(value=1.2, value_text="1.2"), 34, "female")
+    assert "possible misplaced decimal point" in r["check_reasons"]
+    # Far above the range, but /10 is still far above: a genuine value, not a shifted decimal.
+    r = evaluate_row(row(value=900.0, value_text="900", **wbc), 40, "male")
+    assert "possible misplaced decimal point" not in r["check_reasons"]
+    # Moderately high values are not affected.
+    r = evaluate_row(row(value=14.0, value_text="14.0", **wbc), 40, "male")
+    assert r["status"] == "high"
+
+
 def test_no_check_gating_option():
     r = evaluate_row(row(value_conf=20.0), 34, "female", pipeline.Options(check_gating=False))
     assert r["status"] == "low"

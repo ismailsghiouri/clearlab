@@ -9,14 +9,14 @@
       "unit_accuracy": 0.902,
       "row_accuracy_all_fields": 0.8758,
       "abnormal_rows": 140,
-      "abnormal_sensitivity": 0.7643,
+      "abnormal_sensitivity": 0.75,
       "abnormal_flagged": 0.9571,
       "false_reassurance_rate": 0.0,
       "normal_specificity": 0.7994,
       "error_rows": 42,
       "spurious_rows": 0,
-      "errors_caught_by_check": 0.9524,
-      "check_rate_on_correct_rows": 0.0995
+      "errors_caught_by_check": 0.9762,
+      "check_rate_on_correct_rows": 0.1045
     },
     "baseline": {
       "reports": 50,
@@ -43,14 +43,14 @@
       "unit_accuracy": 0.634,
       "row_accuracy_all_fields": 0.5991,
       "abnormal_rows": 140,
-      "abnormal_sensitivity": 0.4357,
+      "abnormal_sensitivity": 0.4214,
       "abnormal_flagged": 0.7357,
       "false_reassurance_rate": 0.0,
       "normal_specificity": 0.5298,
       "error_rows": 79,
       "spurious_rows": 0,
       "errors_caught_by_check": 1.0,
-      "check_rate_on_correct_rows": 0.1636
+      "check_rate_on_correct_rows": 0.1709
     },
     "no_check": {
       "reports": 50,
@@ -77,14 +77,14 @@
       "unit_accuracy": 0.902,
       "row_accuracy_all_fields": 0.8758,
       "abnormal_rows": 140,
-      "abnormal_sensitivity": 0.7643,
+      "abnormal_sensitivity": 0.75,
       "abnormal_flagged": 0.9571,
       "false_reassurance_rate": 0.0,
       "normal_specificity": 0.7994,
       "error_rows": 42,
       "spurious_rows": 0,
-      "errors_caught_by_check": 0.9524,
-      "check_rate_on_correct_rows": 0.0995
+      "errors_caught_by_check": 0.9762,
+      "check_rate_on_correct_rows": 0.1045
     }
   }
 }

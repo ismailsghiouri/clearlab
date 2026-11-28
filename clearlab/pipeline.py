@@ -13,6 +13,8 @@ A row is marked "check" (never guessed) when:
   * the value is unreadable, had to be repaired, or is physiologically implausible;
   * the unit is missing or unknown for that test;
   * no reference range applies (ranges are adult-only);
+  * the value is far outside the range (>5x the upper limit or <1/5 of the lower) but would
+    fall within or near it with the decimal point moved one place;
   * the lab's printed H/L flag (or its absence, on a report that prints flags) disagrees with
     the computed status.
 """
@@ -52,6 +54,11 @@ PLAUSIBLE_LIMITS: dict[str, tuple[float, float]] = {
     "alt": (1.0, 20000.0), "ast": (1.0, 20000.0), "ggt": (1.0, 5000.0), "bilirubin": (0.05, 50.0),
     "tsh": (0.001, 500.0), "ft4": (0.05, 10.0),
 }
+# Decimal-shift guard: a value this many times beyond a range limit, which would fall within
+# (or near) the range if its decimal point moved one place, is marked "check": a lost or
+# misread decimal point ("7.9" read as "79") is a common OCR error.
+DECIMAL_SHIFT_FACTOR = 5.0
+DECIMAL_SHIFT_NEAR = 1.5  # "near the range": within this factor of a limit
 # A printed range is trusted only if each limit is within this factor of the cited range's
 # limit (catches a misread decimal point or unit in the printed range).
 PRINTED_RANGE_MAX_RATIO = 3.0
@@ -101,6 +108,17 @@ def _printed_range(row: ParsedRow, unit: str, cited: ReferenceRange | None) -> R
         high_exclusive=row.range_high_exclusive, unit=units.canonical_unit(row.analyte),
         source="Reference range printed on your lab report", source_url="", note=row.range_text,
     )
+
+
+def decimal_shift_suspect(value: float, rr: ReferenceRange) -> bool:
+    """Whether value (canonical unit) looks like an in-range value with a misplaced decimal point."""
+    far_high = rr.high is not None and value > DECIMAL_SHIFT_FACTOR * rr.high
+    far_low = rr.low is not None and value < rr.low / DECIMAL_SHIFT_FACTOR
+    if not (far_high or far_low):
+        return False
+    shifted = value / 10 if far_high else value * 10
+    return ((rr.low is None or shifted >= rr.low / DECIMAL_SHIFT_NEAR)
+            and (rr.high is None or shifted <= rr.high * DECIMAL_SHIFT_NEAR))
 
 
 def _range_text(rr: ReferenceRange, unit: str) -> str:
@@ -176,6 +194,8 @@ def evaluate_row(row: ParsedRow, age: float | None, sex: str | None,
                  if row.value is not None and unit is not None else None)
     computed = classify(canonical, rr) if canonical is not None and rr is not None else None
 
+    if computed is not None and decimal_shift_suspect(canonical, rr):
+        issues.append("possible misplaced decimal point")
     reasons = list(issues)
     if cited is None:
         reasons.append("no reference range for this age")
