@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClearLab — Results</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F7F5}
+a{color:#0F6B5C}a:hover{color:#0A4D42}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F6F7F5; font-family: Inter, system-ui, sans-serif; color: #13211C">
+  <header style="background: #FFFFFF; border-bottom: 1px solid #E3E7E4">
+    <div style="max-width: 1120px; margin: 0 auto; padding: 16px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #13211C">
+        <span style="width: 36px; height: 36px; border-radius: 10px; background: #0F6B5C; display: flex; align-items: center; justify-content: center">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"></path></svg>
+        </span>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.02em">ClearLab</span>
+      </a>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button type="button" style="height: 44px; padding: 0 16px; border: 1px solid #C9D3CE; background: #FFFFFF; border-radius: 10px; font: 600 14px Inter, sans-serif; color: #13211C; cursor: pointer">Download summary (PDF)</button>
+        <a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 16px; background: #0F6B5C; color: #FFFFFF; border-radius: 10px; font-weight: 600; font-size: 14px; text-decoration: none">New report</a>
+      </div>
+    </div>
+  </header>
+
+  <main style="max-width: 1120px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 28px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <p style="margin: 0; font-size: 14px; color: #55655F">Sample report (fictional data) · Female, 34 years old</p>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 36px; line-height: 1.15; letter-spacing: -0.02em">3 of 8 values are out of range</h1>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+      <div style="background: #FFFFFF; border: 1px solid #E3E7E4; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 14px; color: #55655F">Below range</span>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 600; color: #1D5FA8">2</span>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E7E4; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 14px; color: #55655F">Above range</span>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 600; color: #A8480A">1</span>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E3E7E4; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 14px; color: #55655F">Check on your report</span>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 600; color: #6B5A10">1</span>
+      </div>
+    </div>
+
+    <section style="background: #FFFFFF; border: 1px solid #E3E7E4; border-radius: 16px; overflow: hidden">
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #E3E7E4">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Your results</h2>
+        <div role="group" aria-label="Filter" style="display: flex; background: #EEF1EF; border-radius: 999px; padding: 4px; gap: 4px">
+          <button type="button" onClick="{{ showAll }}" style="border: 0; border-radius: 999px; padding: 8px 16px; min-height: 36px; font: 600 14px Inter, sans-serif; cursor: pointer; {{allStyle}}">All (8)</button>
+          <button type="button" onClick="{{ showAbn }}" style="border: 0; border-radius: 999px; padding: 8px 16px; min-height: 36px; font: 600 14px Inter, sans-serif; cursor: pointer; {{abnStyle}}">Out of range (3)</button>
+        </div>
+      </div>
+      <div style="overflow-x: auto">
+        <div style="min-width: 760px">
+          <div style="display: grid; grid-template-columns: 2fr 1.2fr 2.2fr 1.2fr; gap: 16px; padding: 12px 20px; background: #F9FBFA; font-size: 13px; font-weight: 600; color: #4A5A54">
+            <span>Test</span><span>Your value</span><span>Reference range</span><span>Status</span>
+          </div>
+          <sc-for list="{{ rows }}" as="r" hint-placeholder-count="8">
+            <div style="border-top: 1px solid #EEF1EF; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px">
+              <div style="display: grid; grid-template-columns: 2fr 1.2fr 2.2fr 1.2fr; gap: 16px; align-items: center">
+                <div style="display: flex; flex-direction: column; gap: 2px">
+                  <span style="font-size: 15px; font-weight: 600">{{ r.name }}</span>
+                  <span style="font-size: 13px; color: #55655F">{{ r.read }}</span>
+                </div>
+                <span style="font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600; {{ r.valueColor }}">{{ r.value }} <span style="font-family: Inter, sans-serif; font-size: 13px; font-weight: 500; color: #55655F">{{ r.unit }}</span></span>
+                <div style="display: flex; flex-direction: column; gap: 6px">
+                  <div style="position: relative; height: 8px; border-radius: 999px; background: #EEF1EF">
+                    <div style="position: absolute; top: 0; bottom: 0; left: 20%; width: 60%; border-radius: 999px; background: #CFE3DC"></div>
+                    <div style="position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; margin-left: -2px; {{ r.marker }}"></div>
+                  </div>
+                  <span style="font-size: 13px; color: #55655F">{{ r.range }}</span>
+                </div>
+                <span style="justify-self: start; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 999px; {{ r.badge }}">{{ r.status }}</span>
+              </div>
+              <sc-if value="{{ r.hasNote }}" hint-placeholder-val="{{ true }}">
+                <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #33433D; background: #F6F7F5; border-radius: 10px; padding: 12px 14px">{{ r.note }}</p>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E7E4; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">Questions to ask your doctor</h2>
+        <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.5; color: #33433D">
+          <li>Could my low hemoglobin and ferritin explain my tiredness?</li>
+          <li>Should we look for the cause of low iron?</li>
+          <li>My fasting glucose is slightly high. Should I repeat the test?</li>
+        </ul>
+      </section>
+      <section style="flex: 1 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E7E4; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 600">How ClearLab read your report</h2>
+        <p style="margin: 0; font-size: 15px; line-height: 1.5; color: #33433D">8 tests recognized. Reference ranges come from published sources for a 34-year-old woman, not from AI. When a value is hard to read, it is flagged so you can check it.</p>
+        <a href="Main.dc.html" style="font-size: 15px; font-weight: 600">See the text read from your photo</a>
+      </section>
+    </div>
+
+    <div style="display: flex; gap: 12px; align-items: flex-start; background: #FFF6E8; border: 1px solid #F1D9B0; border-radius: 12px; padding: 16px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8A4B08" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.5"></path></svg>
+      <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #5C3A10">These explanations are not a diagnosis. A value within range does not guarantee that all is well, and a value out of range is not necessarily serious. Talk to your doctor.</p>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1680}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { filter: 'all' }; }
+  renderVals() {
+    const data = [
+      { name: 'Hemoglobin', value: '10.9', unit: 'g/dL', lo: 12, hi: 16, v: 10.9, range: '12 – 16 g/dL', s: 'low', read: 'Read with confidence', note: 'Your hemoglobin is slightly low. Hemoglobin carries oxygen in the blood; when it is low this is called anemia, which can cause tiredness or shortness of breath.' },
+      { name: 'Ferritin', value: '8', unit: 'ng/mL', lo: 15, hi: 150, v: 8, range: '15 – 150 ng/mL', s: 'low', read: 'Read with confidence', note: 'Ferritin reflects your iron stores. A low value often points to low iron, a common cause of anemia.' },
+      { name: 'Fasting glucose', value: '1.18', unit: 'g/L', lo: 0.7, hi: 1.1, v: 1.18, range: '0.70 – 1.10 g/L', s: 'high', read: 'Read with confidence', note: 'Your fasting blood sugar is slightly above the range. One result is not enough on its own: your doctor may ask for a repeat test.' },
+      { name: 'White blood cells', value: '6.8', unit: 'G/L', lo: 4, hi: 10, v: 6.8, range: '4 – 10 G/L', s: 'ok', read: 'Read with confidence', note: '' },
+      { name: 'Platelets', value: '245', unit: 'G/L', lo: 150, hi: 400, v: 245, range: '150 – 400 G/L', s: 'ok', read: 'Read with confidence', note: '' },
+      { name: 'Creatinine', value: '8.2', unit: 'mg/L', lo: 5, hi: 11, v: 8.2, range: '5 – 11 mg/L (female)', s: 'check', read: 'Uncertain reading: check your report', note: 'This number is hard to read on the photo. If it matches your report, it is within range.' },
+      { name: 'LDL cholesterol', value: '1.45', unit: 'g/L', lo: 0, hi: 1.6, v: 1.45, range: 'below 1.60 g/L', s: 'ok', read: 'Read with confidence', note: '' },
+      { name: 'TSH', value: '2.1', unit: 'mIU/L', lo: 0.4, hi: 4, v: 2.1, range: '0.4 – 4.0 mIU/L', s: 'ok', read: 'Read with confidence', note: '' }
+    ];
+    const badges = {
+      low: { status: 'Low', badge: 'background: #E4EDF8; color: #174C87;', color: 'color: #1D5FA8;', mk: '#1D5FA8' },
+      high: { status: 'High', badge: 'background: #FBEBDD; color: #8A3A06;', color: 'color: #A8480A;', mk: '#A8480A' },
+      ok: { status: 'Normal', badge: 'background: #E3F0EC; color: #0A4D42;', color: 'color: #13211C;', mk: '#13211C' },
+      check: { status: 'Check', badge: 'background: #F7F0D2; color: #5E4E0C;', color: 'color: #13211C;', mk: '#13211C' }
+    };
+    const rows = data
+      .filter((d) => this.state.filter === 'all' || d.s === 'low' || d.s === 'high')
+      .map((d) => {
+        const b = badges[d.s];
+        const pos = Math.max(2, Math.min(98, 20 + ((d.v - d.lo) / (d.hi - d.lo)) * 60));
+        return { ...d, status: b.status, badge: b.badge, valueColor: b.color, marker: 'left: ' + pos.toFixed(1) + '%; background: ' + b.mk + ';', hasNote: d.note !== '' };
+      });
+    const on = 'background: #FFFFFF; color: #13211C; box-shadow: 0 1px 2px rgba(0,0,0,0.12);';
+    const off = 'background: transparent; color: #4A5A54;';
+    return {
+      rows,
+      allStyle: this.state.filter === 'all' ? on : off,
+      abnStyle: this.state.filter === 'abn' ? on : off,
+      showAll: () => this.setState({ filter: 'all' }),
+      showAbn: () => this.setState({ filter: 'abn' })
+    };
+  }
+}
+</script>
+</body>
+</html>
