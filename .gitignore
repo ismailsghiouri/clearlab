@@ -12,3 +12,9 @@ Thumbs.db
 
 # Generated evaluation data (reproducible: python -m eval.generate --check)
 eval/data/
+
+# Per-row evaluation dumps (large; regenerate with python -m eval.evaluate)
+eval/results/*_details.json
+
+# External sample reports that may not be redistributed (see eval/external/README.md)
+eval/external/reports/*.local.*

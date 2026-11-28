@@ -2,7 +2,7 @@
 
 Static parts reuse the mockup's HTML (with colors swapped for the CSS tokens below).
 Inputs are real Streamlit widgets. Navigation lives in st.session_state["screen"].
-This module only renders; it does no OCR or parsing.
+Reading the report is delegated to clearlab.pipeline.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from urllib.parse import quote
 
 import streamlit as st
 
+from clearlab.ocr import OcrUnavailable
+from clearlab.pipeline import analyze, questions_for
 from clearlab.sample_data import sample_report
 
 # --------------------------------------------------------------------------- tokens + global CSS
@@ -255,15 +257,34 @@ def _is_mobile() -> bool:
 
 
 def _analyze() -> None:
-    has_file = st.session_state.get("report_file") or st.session_state.get("report_photo")
-    if not has_file:
+    upload = st.session_state.get("report_photo") or st.session_state.get("report_file")
+    if not upload:
         st.session_state["home_notice"] = ("warning", "Add a photo or PDF of your report first.")
-    else:
-        # OCR and parsing are not built yet.
+        return
+    age, sex = st.session_state.get("age"), st.session_state.get("sex")
+    try:
+        results = analyze(upload, age, sex)
+    except OcrUnavailable:
         st.session_state["home_notice"] = (
-            "info",
-            "Reading reports is not available yet. Use the sample report to see how results are explained.",
+            "warning", "The text reader (Tesseract) is not available on this server. Try the sample report.")
+        return
+    except Exception:  # noqa: BLE001 - an unreadable file must not crash the app
+        st.session_state["home_notice"] = (
+            "warning", "This file could not be opened as an image. Please upload a JPG, PNG or PDF.")
+        return
+    if not results:
+        st.session_state["home_notice"] = (
+            "warning",
+            "No test results were recognized on this photo. Make sure the table of results is sharp, "
+            "well lit and fills most of the photo, then try again.",
         )
+        return
+    _go("results", {
+        "results": results,
+        "profile": {"age": age, "sex": sex},
+        "questions": questions_for(results),
+        "is_sample": False,
+    })
 
 
 def render_home() -> None:
@@ -345,7 +366,19 @@ def marker_position(v: float, lo: float, hi: float) -> float:
 
 def _row_html(r: dict) -> str:
     s = STATUS_STYLES.get(r.get("status"), STATUS_STYLES["check"])
-    pos = marker_position(float(r["v"]), float(r["lo"]), float(r["hi"]))
+    has_bar = all(r.get(k) is not None for k in ("v", "lo", "hi"))
+    pos = marker_position(float(r["v"]), float(r["lo"]), float(r["hi"])) if has_bar else 50.0
+    bar_html = f"""<div style="position: relative; height: 8px; border-radius: 999px; background: var(--cl-line-soft)">
+        <div style="position: absolute; top: 0; bottom: 0; left: 20%; width: 60%; border-radius: 999px; background: var(--cl-range)"></div>
+        <div style="position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; margin-left: -2px; left: {pos:.1f}%; background: {s["marker"]};"></div>
+      </div>""" if has_bar else ""
+    source_label = r.get("range_source_label")
+    source_html = ""
+    if source_label:
+        url = r.get("source_url") or ""
+        label = (f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener">{escape(source_label)}</a>'
+                 if url else escape(source_label))
+        source_html = f'<span style="font-size: 12px; color: var(--cl-muted)">Range source: {label}</span>'
     note = r.get("note") or ""
     note_html = (
         f'<p style="margin: 0; font-size: 14px; line-height: 1.55; color: var(--cl-ink-2); background: var(--cl-bg); '
@@ -361,11 +394,9 @@ def _row_html(r: dict) -> str:
     </div>
     <span style="font-family: var(--cl-display); font-size: 18px; font-weight: 600; {s["value"]}">{escape(str(r["value"]))} <span style="font-family: var(--cl-font); font-size: 13px; font-weight: 500; color: var(--cl-muted)">{escape(str(r.get("unit", "")))}</span></span>
     <div style="display: flex; flex-direction: column; gap: 6px">
-      <div style="position: relative; height: 8px; border-radius: 999px; background: var(--cl-line-soft)">
-        <div style="position: absolute; top: 0; bottom: 0; left: 20%; width: 60%; border-radius: 999px; background: var(--cl-range)"></div>
-        <div style="position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; margin-left: -2px; left: {pos:.1f}%; background: {s["marker"]};"></div>
-      </div>
+      {bar_html}
       <span style="font-size: 13px; color: var(--cl-muted)">{escape(str(r.get("range", "")))}</span>
+      {source_html}
     </div>
     <span style="justify-self: start; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 999px; {s["badge"]}">{s["label"]}</span>
   </div>
@@ -460,6 +491,13 @@ def render_results(results: list[dict], *, profile: dict | None = None,
             rows = results if choice != "out" else [r for r in results if r.get("status") in OUT_OF_RANGE]
             st.html(_table_html(rows))
 
+        n_lab = sum(r.get("range_source") == "lab" for r in results)
+        n_cited = sum(r.get("range_source") == "abim" for r in results)
+        if n_lab or n_cited:
+            ranges_line = (f"{n_lab} reference ranges were taken from your lab's own report and {n_cited} from "
+                           f"published ABIM ranges for {person}; every comparison is computed, not done by AI.")
+        else:
+            ranges_line = f"Reference ranges come from published sources for {person}, not from AI."
         questions_html = ""
         if questions:
             items = "".join(f"<li>{escape(q)}</li>" for q in questions)
@@ -473,7 +511,7 @@ def render_results(results: list[dict], *, profile: dict | None = None,
   {questions_html}
   <section style="flex: 1 1 420px; min-width: 0; background: var(--cl-surface); border: 1px solid var(--cl-line); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
     <h2 style="margin: 0; font-family: var(--cl-display); font-size: 20px; font-weight: 600">How ClearLab read your report</h2>
-    <p style="margin: 0; font-size: 15px; line-height: 1.5; color: var(--cl-ink-2)">{total} tests recognized. Reference ranges come from published sources for {person}, not from AI. When a value is hard to read, it is flagged so you can check it.</p>
+    <p style="margin: 0; font-size: 15px; line-height: 1.5; color: var(--cl-ink-2)">{total} tests recognized. {ranges_line} When a value is hard to read, it is flagged so you can check it.</p>
   </section>
 </div>""")
 
