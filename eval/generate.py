@@ -1,0 +1,530 @@
+"""Generate synthetic lab report images with ground-truth JSON.
+
+Every report is fictional: random synthetic patient, random values. Nothing is
+derived from real patient data.
+
+Usage (from the repo root):
+    python -m eval.generate                 # 150 reports -> eval/data/{dev,test}/
+    python -m eval.generate --check         # also verify SHA-256 against eval/expected_manifest.json
+
+Output per report: <id>.jpg and <id>.json. The split is fixed by the seed:
+50 dev reports (for development) and 100 held-out test reports (evaluation only).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import random
+import sys
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from clearlab import units
+from clearlab.analytes import ANALYTES
+from clearlab.reference import classify, range_in_unit, select_range
+
+SEED = 20261205
+N_TOTAL = 150
+N_DEV = 50
+PAGE_W, PAGE_H = 1240, 1754  # A4 at 150 dpi
+MARGIN = 80
+
+HERE = Path(__file__).resolve().parent
+FONT_DIR = HERE / "fonts"
+DEFAULT_OUT = HERE / "data"
+EXPECTED_MANIFEST = HERE / "expected_manifest.json"
+
+# Open-licensed fonts vendored in eval/fonts (DejaVu: Bitstream Vera license; STIX: OFL).
+FONTS = {
+    "dejavu-sans": ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"),
+    "dejavu-serif": ("DejaVuSerif.ttf", "DejaVuSerif-Bold.ttf"),
+    "dejavu-mono": ("DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf"),
+    "stix": ("STIXGeneral.ttf", "STIXGeneralBol.ttf"),
+}
+
+LAYOUTS = ("table", "table_flag", "sectioned", "leader")
+
+LAB_NAMES = (
+    "Synthetic Clinical Laboratory",
+    "Demo Pathology Services",
+    "Sample Medical Lab",
+    "Example Diagnostics Center",
+)
+
+PANELS: dict[str, tuple[str, ...]] = {
+    "CBC": ("hemoglobin", "hematocrit", "rbc", "wbc", "platelets", "mcv"),
+    "Iron": ("ferritin", "iron"),
+    "Glucose": ("glucose", "hba1c"),
+    "Lipids": ("total_cholesterol", "ldl", "hdl", "triglycerides"),
+    "Kidney": ("creatinine", "urea_or_bun"),
+    "Liver": ("alt", "ast", "ggt", "bilirubin"),
+    "Thyroid": ("tsh", "ft4"),
+}
+
+SECTION_TITLES = {
+    "CBC": "HEMATOLOGY", "Iron": "IRON STUDIES", "Glucose": "GLUCOSE METABOLISM",
+    "Lipids": "LIPID PANEL", "Kidney": "RENAL FUNCTION", "Liver": "LIVER FUNCTION",
+    "Thyroid": "THYROID FUNCTION",
+}
+
+# Physiologically plausible bounds (canonical units) for sampling synthetic values.
+PLAUSIBLE: dict[str, tuple[float, float]] = {
+    "hemoglobin": (7.0, 20.0), "hematocrit": (22.0, 60.0), "rbc": (2.5, 7.0),
+    "wbc": (1.5, 25.0), "platelets": (50.0, 800.0), "mcv": (60.0, 120.0),
+    "ferritin": (3.0, 900.0), "iron": (15.0, 250.0),
+    "glucose": (45.0, 300.0), "hba1c": (3.8, 12.0),
+    "total_cholesterol": (110.0, 320.0), "ldl": (40.0, 250.0), "hdl": (20.0, 100.0),
+    "triglycerides": (35.0, 600.0),
+    "creatinine": (0.3, 4.0), "bun": (3.0, 60.0), "urea": (1.0, 20.0),
+    "alt": (5.0, 250.0), "ast": (5.0, 250.0), "ggt": (5.0, 300.0), "bilirubin": (0.1, 4.0),
+    "tsh": (0.02, 15.0), "ft4": (0.3, 3.5),
+}
+HIGH_ONLY = {"alt", "ast", "ggt", "bilirubin"}  # low values are not clinically typical here
+P_ABNORMAL = 0.3
+MIN_ROWS = 5
+
+# Unit systems: first unit is preferred, others are alternatives seen in that system.
+UNIT_SYSTEMS: dict[str, dict[str, tuple[str, ...]]] = {
+    "conventional": {
+        "hemoglobin": ("g/dL",), "hematocrit": ("%",), "rbc": ("10^6/µL", "million/µL"),
+        "wbc": ("10^3/µL", "K/µL", "/µL"), "platelets": ("10^3/µL", "K/µL"), "mcv": ("fL",),
+        "ferritin": ("ng/mL",), "iron": ("µg/dL",), "glucose": ("mg/dL",), "hba1c": ("%",),
+        "total_cholesterol": ("mg/dL",), "ldl": ("mg/dL",), "hdl": ("mg/dL",),
+        "triglycerides": ("mg/dL",), "creatinine": ("mg/dL",), "bun": ("mg/dL",),
+        "urea": ("mg/dL",), "alt": ("U/L", "IU/L"), "ast": ("U/L", "IU/L"), "ggt": ("U/L", "IU/L"),
+        "bilirubin": ("mg/dL",), "tsh": ("µIU/mL", "mIU/L"), "ft4": ("ng/dL",),
+    },
+    "si": {
+        "hemoglobin": ("g/L", "mmol/L"), "hematocrit": ("L/L", "%"), "rbc": ("10^12/L",),
+        "wbc": ("10^9/L",), "platelets": ("10^9/L",), "mcv": ("fL",), "ferritin": ("µg/L",),
+        "iron": ("µmol/L",), "glucose": ("mmol/L",), "hba1c": ("mmol/mol", "%"),
+        "total_cholesterol": ("mmol/L",), "ldl": ("mmol/L",), "hdl": ("mmol/L",),
+        "triglycerides": ("mmol/L",), "creatinine": ("µmol/L",), "bun": ("mmol/L",),
+        "urea": ("mmol/L",), "alt": ("U/L", "µkat/L"), "ast": ("U/L", "µkat/L"),
+        "ggt": ("U/L", "µkat/L"), "bilirubin": ("µmol/L",), "tsh": ("mIU/L", "mU/L"),
+        "ft4": ("pmol/L",),
+    },
+    "mass_per_litre": {
+        "hemoglobin": ("g/dL", "g/L"), "hematocrit": ("%",), "rbc": ("T/L",),
+        "wbc": ("G/L",), "platelets": ("G/L",), "mcv": ("fL", "µm3"), "ferritin": ("ng/mL", "µg/L"),
+        "iron": ("µmol/L", "µg/dL"), "glucose": ("g/L", "mmol/L"), "hba1c": ("%",),
+        "total_cholesterol": ("g/L", "mmol/L"), "ldl": ("g/L", "mmol/L"), "hdl": ("g/L", "mmol/L"),
+        "triglycerides": ("g/L", "mmol/L"), "creatinine": ("mg/L", "µmol/L"), "bun": ("mg/dL",),
+        "urea": ("g/L", "mmol/L"), "alt": ("IU/L", "U/L"), "ast": ("IU/L", "U/L"),
+        "ggt": ("IU/L", "U/L"), "bilirubin": ("mg/L", "µmol/L"), "tsh": ("mIU/L", "µIU/mL"),
+        "ft4": ("pmol/L", "ng/dL"),
+    },
+}
+P_UNIT_MIX = 0.15  # chance a row uses a unit from another system
+
+# Alternative printed spellings (all must resolve to the same unit).
+UNIT_SPELLINGS: dict[str, tuple[str, ...]] = {
+    "mg/dL": ("mg/dl",), "µmol/L": ("umol/L", "µmol/l"), "mmol/L": ("mmol/l",),
+    "10^9/L": ("x10^9/L", "10*9/L", "x10E9/L"), "10^12/L": ("x10^12/L", "10*12/L"),
+    "10^3/µL": ("x10^3/uL", "10^3/uL"), "10^6/µL": ("x10^6/uL", "10^6/uL"),
+    "µg/dL": ("ug/dL",), "µg/L": ("ug/L",), "µIU/mL": ("uIU/mL",), "K/µL": ("K/uL",),
+    "g/L": ("g/l",), "U/L": ("U/l",),
+}
+P_SPELLING = 0.3
+
+TWO_DP = {"rbc", "creatinine", "bilirubin", "ft4", "tsh"}
+INTEGER = {"alt", "ast", "ggt", "platelets", "ferritin", "iron", "glucose",
+           "total_cholesterol", "ldl", "hdl", "triglycerides", "bun"}
+PER_UL = {"/µL", "cells/µL", "/mm3"}
+
+
+@dataclass
+class Row:
+    analyte: str
+    printed_name: str
+    value_text: str
+    value: float
+    unit_text: str
+    unit: str
+    canonical_value: float
+    canonical_unit: str
+    range_text: str
+    flag: str
+    status: str
+    category: str
+
+    def to_json(self) -> dict:
+        d = dict(self.__dict__)
+        d["canonical_value"] = round(d["canonical_value"], 6)
+        return d
+
+
+# ----------------------------------------------------------------------------- values
+
+def _decimals(key: str, unit: str, v: float) -> int:
+    if key == "hba1c":
+        return 0 if unit == "mmol/mol" else 1
+    if unit in PER_UL:
+        return 0
+    av = abs(v)
+    if av >= 100:
+        return 0
+    if av >= 10:
+        same_scale = abs(units.to_canonical(key, 1.0, unit) - 1.0) < 1e-9
+        return 0 if key in INTEGER and same_scale else 1
+    if av >= 1:
+        return 2 if key in TWO_DP or key == "hematocrit" and unit == "L/L" else 1
+    return 2
+
+
+def _format_number(v: float, dp: int, decimal_comma: bool) -> str:
+    s = f"{v:,.{dp}f}"
+    if decimal_comma:
+        s = s.replace(",", " ").replace(".", ",")
+    return s
+
+
+def _sample_canonical(rnd: random.Random, key: str, rr, abnormal: bool) -> float:
+    pmin, pmax = PLAUSIBLE[key]
+    lo = rr.low if rr.low is not None else pmin
+    hi = rr.high if rr.high is not None else pmax
+    if abnormal:
+        dirs = []
+        if rr.low is not None and rr.low > pmin and key not in HIGH_ONLY:
+            dirs.append("low")
+        if rr.high is not None and rr.high < pmax:
+            dirs.append("high")
+        if dirs:
+            u = 0.02 + 0.98 * rnd.random() ** 1.7  # skewed towards mildly abnormal
+            if rnd.choice(dirs) == "low":
+                return rr.low - (rr.low - pmin) * u
+            return rr.high + (pmax - rr.high) * u
+    width = hi - lo
+    return rnd.triangular(lo + 0.03 * width, hi - 0.03 * width)
+
+
+def _range_text(rr, unit: str, dp: int, style: str, decimal_comma: bool) -> str:
+    low, high = range_in_unit(rr, unit)
+    f = lambda x: _format_number(x, dp, decimal_comma)  # noqa: E731
+    if low is None:
+        return f"< {f(high)}"
+    if high is None:
+        return f"{'>=' if style == 'ascii' else '≥'} {f(low)}"
+    sep = {"ascii": " - ", "dash": " – ", "tight": "-"}[style]
+    return f"{f(low)}{sep}{f(high)}"
+
+
+def make_rows(rnd: random.Random, age: int, sex: str, system: str,
+              decimal_comma: bool, range_style: str) -> list[Row]:
+    n_panels = rnd.choice((1, 2, 2, 3, 3, 4))
+    panels = rnd.sample(list(PANELS), n_panels)
+    # At least 5 tests per report: add panels until there are enough.
+    while sum(len(PANELS[x]) for x in panels) < MIN_ROWS + 1:
+        panels.append(rnd.choice([x for x in PANELS if x not in panels]))
+    panels.sort(key=list(PANELS).index)
+    rows: list[Row] = []
+    for panel in panels:
+        keys = list(PANELS[panel])
+        if panel == "CBC" and len(panels) > 1 and rnd.random() < 0.4:
+            keys = [k for k in keys if rnd.random() < 0.7] or ["hemoglobin"]
+            if len(keys) < 3:
+                keys = list(PANELS["CBC"][:3])
+        for key in keys:
+            if key == "urea_or_bun":
+                key = "bun" if system == "conventional" else "urea"
+            rr = select_range(key, age, sex)
+            assert rr is not None, key
+            if rnd.random() < P_UNIT_MIX:
+                other = rnd.choice([s for s in UNIT_SYSTEMS if s != system])
+                unit = rnd.choice(UNIT_SYSTEMS[other][key])
+            else:
+                opts = UNIT_SYSTEMS[system][key]
+                unit = opts[0] if rnd.random() < 0.7 else rnd.choice(opts)
+            canon_true = _sample_canonical(rnd, key, rr, rnd.random() < P_ABNORMAL)
+            disp = units.from_canonical(key, canon_true, unit)
+            dp = _decimals(key, unit, disp)
+            value = round(disp, dp)
+            # Ground truth is recomputed from the printed (rounded) value.
+            canonical = units.to_canonical(key, value, unit)
+            status = classify(canonical, rr)
+            unit_text = unit
+            if unit in UNIT_SPELLINGS and rnd.random() < P_SPELLING:
+                unit_text = rnd.choice(UNIT_SPELLINGS[unit])
+            assert units.resolve_unit(key, unit_text) == units.resolve_unit(key, unit)
+            r_dp = dp if dp > 0 or unit in PER_UL else _decimals(key, unit, min(
+                x for x in range_in_unit(rr, unit) if x is not None))
+            rows.append(Row(
+                analyte=key,
+                printed_name=rnd.choice(ANALYTES[key].synonyms),
+                value_text=_format_number(value, dp, decimal_comma),
+                value=value,
+                unit_text=unit_text,
+                unit=unit,
+                canonical_value=canonical,
+                canonical_unit=units.canonical_unit(key),
+                range_text=_range_text(rr, unit, r_dp, range_style, decimal_comma),
+                flag={"low": "L", "high": "H"}.get(status, ""),
+                status=status,
+                category=panel,
+            ))
+    return rows
+
+
+# ----------------------------------------------------------------------------- drawing
+
+class Page:
+    def __init__(self, rnd: random.Random, family: str, size: int, paper, ink):
+        self.img = Image.new("RGB", (PAGE_W, PAGE_H), paper)
+        self.draw = ImageDraw.Draw(self.img)
+        reg, bold = FONTS[family]
+        self.size = size
+        self.font = ImageFont.truetype(str(FONT_DIR / reg), size)
+        self.bold = ImageFont.truetype(str(FONT_DIR / bold), size)
+        self.big = ImageFont.truetype(str(FONT_DIR / bold), int(size * 1.45))
+        self.small = ImageFont.truetype(str(FONT_DIR / reg), int(size * 0.75))
+        self.ink = ink
+        self.y = MARGIN
+        self.line_h = int(size * rnd.uniform(1.45, 1.8))
+
+    def width(self, text: str, font=None) -> float:
+        return self.draw.textlength(text, font=font or self.font)
+
+    def text(self, x: float, text: str, font=None, y: float | None = None) -> None:
+        self.draw.text((x, self.y if y is None else y), text, font=font or self.font, fill=self.ink)
+
+    def rule(self, weight: int = 2) -> None:
+        y = self.y + self.line_h * 0.25
+        self.draw.line((MARGIN, y, PAGE_W - MARGIN, y), fill=self.ink, width=weight)
+        self.y += self.line_h * 0.6
+
+    def newline(self, k: float = 1.0) -> None:
+        self.y += self.line_h * k
+
+
+def _draw_header(p: Page, rnd: random.Random, rid: str, age: int, sex: str) -> None:
+    p.text(MARGIN, rnd.choice(LAB_NAMES), p.big)
+    p.newline(1.5)
+    p.text(MARGIN, "Synthetic sample report - not a real patient", p.small)
+    p.newline(0.9)
+    p.rule(3)
+    collected = date(2026, 1, 1) + timedelta(days=rnd.randrange(300))
+    p.text(MARGIN, f"Patient: SYNTHETIC-{rid[-3:]}")
+    p.text(PAGE_W * 0.55, f"Sex: {sex.capitalize()}")
+    p.newline()
+    p.text(MARGIN, f"Age: {age} years")
+    p.text(PAGE_W * 0.55, f"Collected: {collected.isoformat()} 0{rnd.randrange(7, 10)}:{rnd.randrange(60):02d}")
+    p.newline()
+    p.text(MARGIN, f"Report ID: {rid.upper()}")
+    p.newline()
+    p.rule(2)
+    p.newline(0.3)
+
+
+def _table(p: Page, header: list[str], cells: list[list[str]], *, grid: bool,
+           sections: list[str | None] | None = None) -> None:
+    gap = p.size * 1.6
+    widths = [max([p.width(h, p.bold)] + [p.width(r[i]) for r in cells]) for i, h in enumerate(header)]
+    xs = [MARGIN]
+    for w in widths[:-1]:
+        xs.append(xs[-1] + w + gap)
+    for x, h in zip(xs, header):
+        p.text(x, h, p.bold)
+    p.newline()
+    if grid:
+        p.rule(1)
+    for i, row in enumerate(cells):
+        if sections and sections[i]:
+            p.newline(0.4)
+            p.text(MARGIN, sections[i], p.bold)
+            p.newline()
+        for x, c in zip(xs, row):
+            p.text(x, c)
+        p.newline()
+        if grid:
+            y = p.y - p.line_h * 0.15
+            p.draw.line((MARGIN, y, PAGE_W - MARGIN, y), fill=(200, 200, 200), width=1)
+
+
+def _draw_body(p: Page, rnd: random.Random, layout: str, rows: list[Row]) -> None:
+    grid = rnd.random() < 0.5
+    if layout == "table":
+        _table(p, ["Test", "Result", "Unit", "Reference range"],
+               [[r.printed_name, r.value_text, r.unit_text, r.range_text] for r in rows], grid=grid)
+    elif layout == "table_flag":
+        _table(p, ["Test", "Result", "Flag", "Unit", "Reference interval"],
+               [[r.printed_name, r.value_text, r.flag, r.unit_text, r.range_text] for r in rows],
+               grid=grid)
+    elif layout == "sectioned":
+        sections, prev = [], None
+        for r in rows:
+            sections.append(SECTION_TITLES[r.category] if r.category != prev else None)
+            prev = r.category
+        _table(p, ["Analysis", "Result", "Normal values"],
+               [[r.printed_name, f"{r.value_text} {r.unit_text}", f"{r.range_text} {r.unit_text}"]
+                for r in rows], grid=False, sections=sections)
+    elif layout == "leader":
+        x_val = MARGIN + max(p.width(r.printed_name) for r in rows) + p.size * 3
+        x_rng = x_val + max(p.width(f"{r.value_text} {r.unit_text}") for r in rows) + p.size * 2
+        dot = p.width(".")
+        for r in rows:
+            p.text(MARGIN, r.printed_name)
+            x0 = MARGIN + p.width(r.printed_name) + p.size * 0.5
+            n = max(0, int((x_val - p.size * 0.5 - x0) / dot))
+            p.text(x0, "." * n)
+            p.text(x_val, f"{r.value_text} {r.unit_text}", p.bold if r.flag else p.font)
+            p.text(x_rng, f"({r.range_text})")
+            p.newline()
+    else:
+        raise ValueError(layout)
+
+
+def _draw_footer(p: Page) -> None:
+    p.newline(1.2)
+    p.rule(1)
+    p.text(MARGIN, "Values compared with adult reference intervals. Synthetic document for evaluation only.", p.small)
+    p.text(PAGE_W - MARGIN - p.width("Page 1 of 1", p.small), "Page 1 of 1", p.small,
+           y=PAGE_H - MARGIN)
+
+
+def _fits(p_size: int, family: str, layout: str, rows: list[Row]) -> bool:
+    """Whether the body fits horizontally and vertically at this font size."""
+    font = ImageFont.truetype(str(FONT_DIR / FONTS[family][0]), p_size)
+    longest = max(font.getlength(f"{r.printed_name}{r.value_text}{r.unit_text}{r.range_text}{r.unit_text}")
+                  for r in rows)
+    width_ok = longest + p_size * 8 < PAGE_W - 2 * MARGIN
+    height_ok = (len(rows) + 18) * p_size * 1.85 < PAGE_H - 2 * MARGIN
+    return width_ok and height_ok
+
+
+# ----------------------------------------------------------------------------- degradation
+
+def degrade(img: Image.Image, rnd: random.Random, nrng: np.random.Generator, paper) -> tuple[Image.Image, dict]:
+    severity = rnd.random()
+    angle = rnd.uniform(-1.0, 1.0) * (0.3 + 2.7 * severity)
+    blur = severity * rnd.uniform(0.0, 2.0)
+    noise = 2.0 + 16.0 * severity * rnd.random()
+    shade = 0.25 * severity * rnd.random()
+    scale = 1.0 - 0.4 * severity * rnd.random()
+    quality = int(round(92 - 40 * severity * rnd.random()))
+
+    img = img.rotate(angle, resample=Image.BICUBIC, expand=False, fillcolor=paper)
+    if blur > 0.05:
+        img = img.filter(ImageFilter.GaussianBlur(blur))
+    a = np.asarray(img, dtype=np.float32)
+    h, w = a.shape[:2]
+    # Uneven lighting: a linear gradient in a random direction.
+    theta = rnd.uniform(0, 2 * np.pi)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    g = (np.cos(theta) * xx / w + np.sin(theta) * yy / h)
+    g = (g - g.min()) / (g.max() - g.min() + 1e-9)
+    a *= (1.0 - shade * g)[..., None]
+    a += nrng.normal(0.0, noise, size=a.shape).astype(np.float32)
+    img = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    if scale < 0.999:
+        img = img.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
+    params = {"severity": round(severity, 4), "rotation_deg": round(angle, 3), "blur_radius": round(blur, 3),
+              "noise_sigma": round(noise, 3), "shading": round(shade, 4), "scale": round(scale, 4),
+              "jpeg_quality": quality}
+    return img, params
+
+
+# ----------------------------------------------------------------------------- report
+
+def generate_report(index: int, seed: int = SEED) -> tuple[Image.Image, dict, int]:
+    """Build one report. Returns (image, ground truth dict, jpeg quality)."""
+    rseed = seed * 1000 + index
+    rnd = random.Random(rseed)
+    nrng = np.random.default_rng(rseed)
+    rid = f"rpt_{index:03d}"
+
+    sex = rnd.choice(("female", "male"))
+    age = rnd.randint(18, 85)
+    system = rnd.choice(list(UNIT_SYSTEMS))
+    decimal_comma = system == "mass_per_litre" and rnd.random() < 0.5
+    range_style = rnd.choice(("ascii", "dash", "tight"))
+    layout = rnd.choice(LAYOUTS)
+    family = rnd.choice(list(FONTS))
+    rows = make_rows(rnd, age, sex, system, decimal_comma, range_style)
+
+    size = rnd.randint(20, 30)
+    while size > 14 and not _fits(size, family, layout, rows):
+        size -= 1
+    paper = (rnd.randint(240, 255), rnd.randint(238, 253), rnd.randint(228, 250))
+    gray = rnd.randint(0, 70)
+    ink = (gray, gray, gray + rnd.randint(0, 25))
+
+    page = Page(rnd, family, size, paper, ink)
+    _draw_header(page, rnd, rid, age, sex)
+    _draw_body(page, rnd, layout, rows)
+    _draw_footer(page)
+    if page.y > PAGE_H - MARGIN:
+        raise RuntimeError(f"{rid}: content overflows the page")
+
+    img, deg = degrade(page.img, rnd, nrng, paper)
+    truth = {
+        "id": rid,
+        "seed": rseed,
+        "synthetic": True,
+        "patient": {"age": age, "sex": sex},
+        "layout": layout,
+        "font": family,
+        "font_size": size,
+        "unit_system": system,
+        "decimal_comma": decimal_comma,
+        "degradation": deg,
+        "rows": [r.to_json() for r in rows],
+    }
+    return img, truth, deg["jpeg_quality"]
+
+
+def split_ids(n_total: int = N_TOTAL, n_dev: int = N_DEV, seed: int = SEED) -> dict[str, str]:
+    """Report id -> "dev" or "test" (fixed by the seed)."""
+    order = random.Random(seed).sample(range(n_total), n_total)
+    return {f"rpt_{i:03d}": ("dev" if pos < n_dev else "test") for pos, i in enumerate(order)}
+
+
+def encode_jpeg(img: Image.Image, quality: int) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=quality, optimize=False, progressive=False)
+    return buf.getvalue()
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--n", type=int, default=N_TOTAL)
+    ap.add_argument("--n-dev", type=int, default=N_DEV)
+    ap.add_argument("--check", action="store_true", help="verify hashes against eval/expected_manifest.json")
+    args = ap.parse_args(argv)
+
+    splits = split_ids(args.n, args.n_dev, args.seed)
+    manifest: dict = {"seed": args.seed, "n_dev": args.n_dev, "n_test": args.n - args.n_dev, "files": {}}
+    for i in range(args.n):
+        img, truth, quality = generate_report(i, args.seed)
+        split = splits[truth["id"]]
+        truth["split"] = split
+        d = args.out / split
+        d.mkdir(parents=True, exist_ok=True)
+        jpg = encode_jpeg(img, quality)
+        js = (json.dumps(truth, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        for name, data in ((f"{truth['id']}.jpg", jpg), (f"{truth['id']}.json", js)):
+            (d / name).write_bytes(data)
+            manifest["files"][f"{split}/{name}"] = hashlib.sha256(data).hexdigest()
+    (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {args.n} reports ({args.n_dev} dev / {args.n - args.n_dev} test) to {args.out}")
+
+    if args.check:
+        expected = json.loads(EXPECTED_MANIFEST.read_text(encoding="utf-8"))
+        bad = [k for k, v in expected["files"].items() if manifest["files"].get(k) != v]
+        if bad or expected["files"].keys() != manifest["files"].keys():
+            print(f"MISMATCH: {len(bad)} files differ from {EXPECTED_MANIFEST.name}", file=sys.stderr)
+            return 1
+        print(f"All {len(expected['files'])} files match {EXPECTED_MANIFEST.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

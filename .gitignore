@@ -9,3 +9,6 @@ env/
 .pytest_cache/
 .DS_Store
 Thumbs.db
+
+# Generated evaluation data (reproducible: python -m eval.generate --check)
+eval/data/
