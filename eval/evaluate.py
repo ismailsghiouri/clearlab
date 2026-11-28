@@ -130,13 +130,24 @@ def summarize(counts: list[dict]) -> dict:
 
 def _run_one(args: tuple[str, str]) -> tuple[str, dict, list[dict]]:
     path, config = args
-    truth = json.loads(Path(path).with_suffix(".json").read_text(encoding="utf-8"))
+    truth = json.loads(truth_path(Path(path)).read_text(encoding="utf-8"))
     p = truth["patient"]
     results = analyze(path, p.get("age"), p.get("sex"), CONFIGS[config])
     return truth.get("id", Path(path).stem), score_report(truth, results), results
 
 
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".pdf")
+
+
+EXTERNAL_LABELS = HERE / "external" / "labels"
+
+
+def truth_path(image: Path) -> Path:
+    """Ground truth next to the image, or (external set) in eval/external/labels/<id>.json."""
+    local = image.with_suffix(".json")
+    if local.exists():
+        return local
+    return EXTERNAL_LABELS / (image.name.split(".")[0] + ".json")
 
 
 def split_dir(split: str) -> Path:
@@ -146,9 +157,9 @@ def split_dir(split: str) -> Path:
 def evaluate(split: str, config: str, workers: int | None = None) -> tuple[dict, dict]:
     folder = split_dir(split)
     images = sorted(p for p in folder.glob("*") if p.suffix.lower() in IMAGE_SUFFIXES
-                    and p.with_suffix(".json").exists())
+                    and truth_path(p).exists())
     if not images:
-        hint = ("see eval/external/README.md" if split == "external"
+        hint = ("run: python -m eval.external.fetch" if split == "external"
                 else "run: python -m eval.generate --check")
         raise SystemExit(f"No labelled images in {folder} ({hint})")
     with ProcessPoolExecutor(max_workers=workers) as ex:
@@ -184,6 +195,34 @@ def markdown_table(summaries: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
+def write_combined() -> Path:
+    """Merge every eval/results/<split>.json into eval/results.json, with run metadata."""
+    import subprocess
+
+    import pytesseract
+
+    import clearlab.ocr  # noqa: F401  (configures the Tesseract binary path on import)
+
+    def run(cmd: list[str]) -> str:
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip()
+        except Exception:  # noqa: BLE001
+            return "unknown"
+
+    combined = {
+        "git_commit": run(["git", "rev-parse", "HEAD"]),
+        "tesseract_version": str(pytesseract.get_tesseract_version()),
+        "splits": {},
+    }
+    for split in ("dev", "test", "external"):
+        f = RESULTS / f"{split}.json"
+        if f.exists():
+            combined["splits"][split] = json.loads(f.read_text(encoding="utf-8"))["summary"]
+    out = HERE / "results.json"
+    out.write_text(json.dumps(combined, indent=2) + "\n", encoding="utf-8")
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--split", choices=("dev", "test", "external"), default="dev")
@@ -209,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(details, indent=1, default=str) + "\n", encoding="utf-8")
     print()
     print(markdown_table(summaries))
-    print(f"\nWrote {out}")
+    print(f"\nWrote {out} and {write_combined()}")
     return 0
 
 

@@ -1,0 +1,51 @@
+{
+  "id": "ext_04",
+  "publisher": "Drlogy",
+  "title": "Liver function test (LFT)",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/LIVER-PROFILE-LFT-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "ast",
+      "printed_name": "AST (SGOT)",
+      "value": 16.0,
+      "unit": "U/L",
+      "range_text": "15.00 - 40.00",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "alt",
+      "printed_name": "ALT (SGPT)",
+      "value": 100.5,
+      "unit": "U/L",
+      "range_text": "10.00 - 49.00",
+      "flag": "High",
+      "status": "high"
+    },
+    {
+      "analyte": "ggt",
+      "printed_name": "GGTP",
+      "value": 10.2,
+      "unit": "U/L",
+      "range_text": "0 - 73",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "bilirubin",
+      "printed_name": "Bilirubin Total",
+      "value": 0.6,
+      "unit": "mg/dL",
+      "range_text": "0.30 - 1.20",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "ed0fc3b1eabcddac42c3cf85100d732dab4f91b9dc7e5e54a9f2c75178852274"
+}

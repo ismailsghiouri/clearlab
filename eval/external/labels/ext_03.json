@@ -1,0 +1,64 @@
+{
+  "id": "ext_03",
+  "publisher": "Drlogy",
+  "title": "CBC",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/CBC-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "hemoglobin",
+      "printed_name": "Hemoglobin (Hb)",
+      "value": 12.5,
+      "unit": "g/dL",
+      "range_text": "13.0 - 17.0",
+      "flag": "Low",
+      "status": "low"
+    },
+    {
+      "analyte": "hematocrit",
+      "printed_name": "Packed Cell Volume (PCV)",
+      "value": 57.5,
+      "unit": "%",
+      "range_text": "40 - 50",
+      "flag": "High",
+      "status": "high"
+    },
+    {
+      "analyte": "mcv",
+      "printed_name": "Mean Corpuscular Volume (MCV)",
+      "value": 87.75,
+      "unit": "fL",
+      "range_text": "83 - 101",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [
+    {
+      "analyte": "rbc",
+      "printed_name": "Total RBC count",
+      "value": 5.2,
+      "unit": "mill/cumm",
+      "reason": "printed unit not supported by ClearLab"
+    },
+    {
+      "analyte": "wbc",
+      "printed_name": "Total WBC count",
+      "value": 9000,
+      "unit": "cumm",
+      "reason": "printed unit not supported by ClearLab"
+    },
+    {
+      "analyte": "platelets",
+      "printed_name": "Platelet Count",
+      "value": 150000,
+      "unit": "cumm",
+      "reason": "printed unit not supported by ClearLab"
+    }
+  ],
+  "sha256": "77ea441d2a63ba756791e6d1ab6b2cd0bf588b55c55446fd92901384ab6a381b"
+}

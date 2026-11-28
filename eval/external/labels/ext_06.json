@@ -1,0 +1,51 @@
+{
+  "id": "ext_06",
+  "publisher": "Drlogy",
+  "title": "Normal lipid profile",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/Normal-Lipid-profile-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "total_cholesterol",
+      "printed_name": "Cholesterol Total",
+      "value": 150.0,
+      "unit": "mg/dL",
+      "range_text": "< 200.00",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "triglycerides",
+      "printed_name": "Triglycerides",
+      "value": 100.0,
+      "unit": "mg/dL",
+      "range_text": "< 150.00",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hdl",
+      "printed_name": "HDL Cholesterol",
+      "value": 50.0,
+      "unit": "mg/dL",
+      "range_text": "> 40.00",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ldl",
+      "printed_name": "LDL Cholesterol",
+      "value": 80.0,
+      "unit": "mg/dL",
+      "range_text": "< 100.00",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "42af43f82fbeba53a7666d7ad6e5606264a6f9b8bd5b980f710c07b09b858daa"
+}

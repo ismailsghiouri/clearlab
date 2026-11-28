@@ -1,0 +1,24 @@
+{
+  "id": "ext_13",
+  "publisher": "ARUP Laboratories",
+  "title": "Hemoglobin A1C example report",
+  "source_url": "https://www.aruplab.com/Testing-Information/resources/HotLines/Sample_Reports/May2018/0070426_Hemoglobin%20A1C_HBA1C.pdf",
+  "page": 1,
+  "patient": {
+    "age": 46,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "hba1c",
+      "printed_name": "Hemoglobin A1C",
+      "value": 5.7,
+      "unit": "%",
+      "range_text": "<=5.6",
+      "flag": "H",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "797c13c5096e9e6b964acb4912e4624c9a6523ecfebc37f56d6ff5a214921a3d"
+}

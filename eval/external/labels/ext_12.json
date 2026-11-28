@@ -1,0 +1,66 @@
+{
+  "id": "ext_12",
+  "publisher": "Flabs (Diagnoshuttle Pvt Ltd)",
+  "title": "CBC sample report",
+  "source_url": "https://cdn.flabs.in/webassets/complete-blood-count-(cbc).pdf",
+  "page": 1,
+  "patient": {
+    "age": 20,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "wbc",
+      "printed_name": "Total Leucocyte Count",
+      "value": 5000.0,
+      "unit": "/cumm",
+      "range_text": "4000 - 10000",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hematocrit",
+      "printed_name": "Hct",
+      "value": 80.0,
+      "unit": "%",
+      "range_text": "40 - 50",
+      "flag": "H",
+      "status": "high"
+    },
+    {
+      "analyte": "mcv",
+      "printed_name": "MCV",
+      "value": 145.45,
+      "unit": "fL",
+      "range_text": "81 - 101",
+      "flag": "H",
+      "status": "high"
+    },
+    {
+      "analyte": "platelets",
+      "printed_name": "Platelet Count",
+      "value": 2.4,
+      "unit": "/cumm",
+      "range_text": "150000 - 410000",
+      "flag": "",
+      "status": "low"
+    }
+  ],
+  "excluded_rows": [
+    {
+      "analyte": "hemoglobin",
+      "printed_name": "Haemoglobin",
+      "value": 15,
+      "unit": "gm%",
+      "reason": "printed unit not supported by ClearLab"
+    },
+    {
+      "analyte": "rbc",
+      "printed_name": "RBC Count",
+      "value": 5.5,
+      "unit": "Million/cumm",
+      "reason": "printed unit not supported by ClearLab"
+    }
+  ],
+  "sha256": "9af93c7f05609630fd22103940cccacd143c4783f2c1925a3d3e11c5c8a9a69f"
+}

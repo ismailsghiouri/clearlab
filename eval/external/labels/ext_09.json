@@ -1,0 +1,24 @@
+{
+  "id": "ext_09",
+  "publisher": "Drlogy",
+  "title": "Abnormal thyroid profile",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/Abnormal-Thyroid-profile-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "tsh",
+      "printed_name": "TSH",
+      "value": 0.2,
+      "unit": "mU/L",
+      "range_text": "0.40 - 4.00",
+      "flag": "Low",
+      "status": "low"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "9f25180aa4c862436e2c5fb1563254e3deadfbaaf96c45e1e0d116e0350c8bdf"
+}

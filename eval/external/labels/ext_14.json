@@ -1,0 +1,24 @@
+{
+  "id": "ext_14",
+  "publisher": "ARUP Laboratories",
+  "title": "TSH 3rd Generation sample report",
+  "source_url": "https://www.aruplab.com/Testing-Information/resources/HotLines/Sample_Reports/Feb2022/0070225_Thyroid_Stimulating_Hormone_3rd_Generation_TSH%203.pdf",
+  "page": 1,
+  "patient": {
+    "age": 31,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "tsh",
+      "printed_name": "TSH 3rd Generation",
+      "value": 4.201,
+      "unit": "mU/L",
+      "range_text": "0.270-4.200",
+      "flag": "H",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "f3ebfbc99394f817d7d3cfafd67cd292da4b090e75646b6412a0d9b145e2ebba"
+}

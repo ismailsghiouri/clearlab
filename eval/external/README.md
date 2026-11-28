@@ -22,6 +22,19 @@ Patient"). The repository is public and must contain **no real patient data**:
   redistributed, keep it out of git (see "Files you cannot redistribute" below) and still
   record its URL in `SOURCES.md` so others can download it.
 
+## Current set
+
+14 reports (36 scored rows, 18 abnormal) listed in `SOURCES.md`. To reproduce:
+
+```
+python -m eval.external.fetch
+python -m eval.evaluate --split external --config full --config baseline
+```
+
+Labels live in `labels/ext_NN.json`; each also lists `excluded_rows`: rows for supported tests
+whose printed unit ClearLab does not accept (e.g. `K/mcL`, `gm%`, `cumm`), left out of scoring
+per the rules below and reported separately in the main README.
+
 ## Adding a report
 
 1. Save the page as an image or PDF in `eval/external/reports/`, named `ext_01.png`,

@@ -1,0 +1,51 @@
+{
+  "id": "ext_05",
+  "publisher": "Drlogy",
+  "title": "Lipid profile",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/LIPID-PROFILE-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "total_cholesterol",
+      "printed_name": "Cholesterol Total",
+      "value": 250.0,
+      "unit": "mg/dL",
+      "range_text": "< 200.00",
+      "flag": "High",
+      "status": "high"
+    },
+    {
+      "analyte": "triglycerides",
+      "printed_name": "Triglycerides",
+      "value": 100.0,
+      "unit": "mg/dL",
+      "range_text": "< 150.00",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hdl",
+      "printed_name": "HDL Cholesterol",
+      "value": 50.0,
+      "unit": "mg/dL",
+      "range_text": "> 40.00",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ldl",
+      "printed_name": "LDL Cholesterol",
+      "value": 190.0,
+      "unit": "mg/dL",
+      "range_text": "< 100.00",
+      "flag": "High",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "c0c7a60e7e8dd0d0419ad85a1f3817b8061c31a8418f2a78614b48cbcdf6fe42"
+}

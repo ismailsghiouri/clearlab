@@ -1,0 +1,51 @@
+{
+  "id": "ext_07",
+  "publisher": "Drlogy",
+  "title": "Abnormal lipid profile",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/Abnormal-Lipid-profile-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "total_cholesterol",
+      "printed_name": "Cholesterol Total",
+      "value": 300.0,
+      "unit": "mg/dL",
+      "range_text": "< 200.00",
+      "flag": "High",
+      "status": "high"
+    },
+    {
+      "analyte": "triglycerides",
+      "printed_name": "Triglycerides",
+      "value": 250.0,
+      "unit": "mg/dL",
+      "range_text": "< 150.00",
+      "flag": "High",
+      "status": "high"
+    },
+    {
+      "analyte": "hdl",
+      "printed_name": "HDL Cholesterol",
+      "value": 50.0,
+      "unit": "mg/dL",
+      "range_text": "> 40.00",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ldl",
+      "printed_name": "LDL Cholesterol",
+      "value": 200.0,
+      "unit": "mg/dL",
+      "range_text": "< 100.00",
+      "flag": "Very High",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "2c55a1c5c79c0bb77f5da6a6291a6b8a6fe715a2d1bc3968018c134e2de425fd"
+}

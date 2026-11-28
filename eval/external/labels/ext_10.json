@@ -1,0 +1,24 @@
+{
+  "id": "ext_10",
+  "publisher": "Drlogy",
+  "title": "TSH",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/TSH-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "tsh",
+      "printed_name": "TSH, SERUM",
+      "value": 10.1,
+      "unit": "mU/L",
+      "range_text": "0.40 - 4.00",
+      "flag": "High",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "c2f4593f961004cdcd8bded15f5e3c1d7eb0f6b2001805926f5b744add837dcf"
+}

@@ -1,0 +1,33 @@
+{
+  "id": "ext_08",
+  "publisher": "Drlogy",
+  "title": "Kidney function test (KFT)",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/KFT-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "urea",
+      "printed_name": "Urea",
+      "value": 15.0,
+      "unit": "mg/dL",
+      "range_text": "13 - 43",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "creatinine",
+      "printed_name": "Creatinine",
+      "value": 1.5,
+      "unit": "mg/dL",
+      "range_text": "0.7 - 1.3",
+      "flag": "High",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "82e0869282c493b429a2e8f2f08aff72c538ada1c5c0e7f8aad8cd056dfa47fb"
+}

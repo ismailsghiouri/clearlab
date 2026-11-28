@@ -1,0 +1,24 @@
+{
+  "id": "ext_11",
+  "publisher": "Drlogy",
+  "title": "Abnormal HbA1c",
+  "source_url": "https://images.drlogy.com/assets/uploads/lab/pdf/Abnormal-HbA1c-test-report-format-example-sample-template-Drlogy-lab-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 21,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "hba1c",
+      "printed_name": "Glycosylated Hemoglobin, HbA1c",
+      "value": 8.9,
+      "unit": "%",
+      "range_text": "< 5.70",
+      "flag": "High",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "sha256": "06ec005026f777f3ae9450e04a866da6bc6628a91ee875134c3b138ce248fe6d"
+}
