@@ -383,6 +383,16 @@ generator prints that range rounded to "20 – 38" and OCR lost the `L*` flag.
   not fixed).
 - **Rows close together.** A value printed on a neighbouring line can be taken for the test
   (VLDL read as LDL on one report) without a Check.
+- **Tilted phone photos (manual test on the live app, after the v2 freeze).** On a fictional,
+  synthetic phone photo of a report taken at an angle (age 34, female), three problems showed up.
+  The v2 pipeline and its results were not changed for this.
+  - WBC printed 11.6 was read as 21.6 and shown "Read with confidence". The status (High) was
+    right by luck; the value was wrong and no Check was raised. Tesseract gives one confidence per
+    word, so a single misread digit inside a word it is otherwise sure of does not lower that score.
+  - Hematocrit printed 33.1 was read as 33.2. A one-digit error this small cannot be detected,
+    and the status was not affected.
+  - Hemoglobin 10.8 L and Hematocrit L were shown as Check because the italic, tilted "L" flag
+    was misread. This is the safe outcome, but a correct reading was not confirmed.
 - **Adults only.** Reference ranges are adult (18+) ranges. Pregnancy-specific ranges are not
   covered.
 - **LDL threshold.** LDL is flagged High from 130 mg/dL (ABIM "borderline-high"), while many
