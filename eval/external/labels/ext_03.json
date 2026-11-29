@@ -35,30 +35,35 @@
       "range_text": "83 - 101",
       "flag": "",
       "status": "ok"
-    }
-  ],
-  "excluded_rows": [
+    },
     {
       "analyte": "rbc",
       "printed_name": "Total RBC count",
       "value": 5.2,
       "unit": "mill/cumm",
-      "reason": "printed unit not supported by ClearLab"
+      "range_text": "4.5 - 5.5",
+      "flag": "",
+      "status": "ok"
     },
     {
       "analyte": "wbc",
       "printed_name": "Total WBC count",
       "value": 9000,
       "unit": "cumm",
-      "reason": "printed unit not supported by ClearLab"
+      "range_text": "4000-11000",
+      "flag": "",
+      "status": "ok"
     },
     {
       "analyte": "platelets",
       "printed_name": "Platelet Count",
       "value": 150000,
       "unit": "cumm",
-      "reason": "printed unit not supported by ClearLab"
+      "range_text": "150000 - 410000",
+      "flag": "Borderline",
+      "status": "ok"
     }
   ],
-  "sha256": "77ea441d2a63ba756791e6d1ab6b2cd0bf588b55c55446fd92901384ab6a381b"
+  "sha256": "77ea441d2a63ba756791e6d1ab6b2cd0bf588b55c55446fd92901384ab6a381b",
+  "label_note": "v2: rows previously excluded for an unsupported unit were added to the scored rows once ClearLab supported that unit (external-dev set)."
 }

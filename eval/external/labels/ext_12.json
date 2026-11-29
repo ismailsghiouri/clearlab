@@ -44,23 +44,26 @@
       "range_text": "150000 - 410000",
       "flag": "",
       "status": "low"
-    }
-  ],
-  "excluded_rows": [
+    },
     {
       "analyte": "hemoglobin",
       "printed_name": "Haemoglobin",
       "value": 15,
       "unit": "gm%",
-      "reason": "printed unit not supported by ClearLab"
+      "range_text": "11.5 - 18.0",
+      "flag": "",
+      "status": "ok"
     },
     {
       "analyte": "rbc",
       "printed_name": "RBC Count",
       "value": 5.5,
       "unit": "Million/cumm",
-      "reason": "printed unit not supported by ClearLab"
+      "range_text": "4.5 - 5.5",
+      "flag": "",
+      "status": "ok"
     }
   ],
-  "sha256": "9af93c7f05609630fd22103940cccacd143c4783f2c1925a3d3e11c5c8a9a69f"
+  "sha256": "9af93c7f05609630fd22103940cccacd143c4783f2c1925a3d3e11c5c8a9a69f",
+  "label_note": "v2: rows previously excluded for an unsupported unit were added to the scored rows once ClearLab supported that unit (external-dev set)."
 }

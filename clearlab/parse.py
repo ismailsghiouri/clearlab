@@ -21,8 +21,22 @@ from clearlab.ocr import Word
 NAME_MIN_SCORE = 84.0
 SHORT_NAME_LEN = 4  # normalized names this short must match exactly (ALT vs AST, TG vs TC)
 
+# Printed flag words, wherever they sit on the line. "N" = the lab explicitly printed "Normal".
 FLAGS = {"H": "H", "HH": "H", "HI": "H", "HIGH": "H", "L": "L", "LL": "L", "LO": "L", "LOW": "L",
-         "*H": "H", "H*": "H", "*L": "L", "L*": "L", "↑": "H", "↓": "L"}
+         "*H": "H", "H*": "H", "*L": "L", "L*": "L", "↑": "H", "↓": "L",
+         "NORMAL": "N", "WNL": "N"}
+# Words that only qualify a flag ("Very High", "Borderline"): never a unit, never a flag alone.
+FLAG_QUALIFIERS = {"VERY", "BORDERLINE", "CRITICAL", "CRIT", "ABNORMAL", "ABN", "SLIGHTLY", "MILDLY"}
+
+# Name words that make a different test than the closest supported name: never fuzzy-match
+# "Non-HDL cholesterol" to HDL, "Bilirubin direct" to total bilirubin, MCH to MCV.
+_EXCLUDED_NAME_WORDS = {"non", "ratio", "direct", "indirect", "absolute", "abs", "vldl", "conjugated",
+                        "unconjugated", "index", "distribution", "width", "percent", "mch", "mchc"}
+_EXCLUDED_NAME_PHRASES = ("corpuscular hemoglobin", "corpuscular haemoglobin", "cell hemoglobin")
+# Qualifiers that do not change which test it is: "TSH, serum", "TSH 3rd generation".
+_NAME_QUALIFIERS = re.compile(
+    r"\b(?:serum|plasma|s|3rd generation|third generation|ultrasensitive|ultra sensitive|"
+    r"calculated|calc)\b")
 
 # Characters OCR often puts in place of digits.
 DIGIT_LOOKALIKES = str.maketrans({"O": "0", "o": "0", "D": "0", "Q": "0", "l": "1", "I": "1", "|": "1",
@@ -58,6 +72,7 @@ class ParsedRow:
     unit_conf: float = 0.0
     unit_exact: bool = False  # False when the unit was matched only approximately
     flag: str = ""  # "H", "L" or ""
+    flag_normal: bool = False  # the lab printed an explicit "Normal" for this row
     range_low: float | None = None
     range_high: float | None = None
     range_high_exclusive: bool = False
@@ -195,20 +210,73 @@ def match_name(tokens: Sequence[Token]) -> tuple[str | None, float, str]:
 
     Only junk at the edges (stray marks, table borders, leader dots) may be dropped, never a
     real word: "Glycated hemoglobin" must not match "hemoglobin" by dropping "Glycated".
+    When dropping a low-confidence edge token changes which test it is ("Hemoglobin A1Cc" with
+    "A1Cc" barely read), the longer reading is kept but scored below the trust threshold, so the
+    row is marked Check.
     """
-    best: tuple[str | None, float, str] = (None, 0.0, "")
+    found: dict[str, tuple[float, str, int]] = {}  # analyte -> (score, printed name, span length)
     for span in _name_spans(tokens):
-        text = " ".join(t.text for t in span)
-        query = normalize_name(text)
-        if not query:
+        key, score, text = _match_span(span)
+        if key is None:
             continue
-        if query in _NAMES:
-            return _NAMES[query], 100.0, text
-        if len(query) > SHORT_NAME_LEN:
-            m = process.extractOne(query, _NAME_KEYS, scorer=fuzz.ratio, score_cutoff=NAME_MIN_SCORE)
-            if m and len(m[0]) > SHORT_NAME_LEN and m[1] > best[1]:
-                best = (_NAMES[m[0]], float(m[1]), text)
+        if score >= 100.0 and len(span) == len(tokens):
+            return key, score, text
+        if key not in found or score > found[key][0]:
+            found[key] = (score, text, len(span))
+    if not found:
+        return None, 0.0, ""
+    if len(found) > 1:
+        key = max(found, key=lambda k: (found[k][2], found[k][0]))
+        score, text, _ = found[key]
+        return key, min(score, NAME_MIN_SCORE - 0.1), text
+    key, (score, text, _) = next(iter(found.items()))
+    return key, score, text
+
+
+def _match_span(span: Sequence[Token]) -> tuple[str | None, float, str]:
+    text = " ".join(t.text for t in span)
+    query = normalize_name(text)
+    if not query:
+        return None, 0.0, text
+    if query in _NAMES:
+        return _NAMES[query], 100.0, text
+    variants = _name_variants(text)
+    exact = {_NAMES[v] for v in variants if v in _NAMES}
+    if len(exact) > 1:
+        return None, 0.0, text  # "Hemoglobin (HbA1c)": the parts name different tests
+    if exact:
+        return exact.pop(), 98.0, text  # exact after dropping "(Hb)", ", serum", ...
+    best: tuple[str | None, float, str] = (None, 0.0, text)
+    for v in (query, *variants):
+        if len(v) <= SHORT_NAME_LEN or _excluded(v):
+            continue
+        m = process.extractOne(v, _NAME_KEYS, scorer=_name_scorer, score_cutoff=NAME_MIN_SCORE)
+        if m and len(m[0]) > SHORT_NAME_LEN and m[1] > best[1]:
+            best = (_NAMES[m[0]], float(m[1]), text)
     return best
+
+
+def _name_scorer(a: str, b: str, **kwargs) -> float:
+    """Fuzzy ratio, also in sorted word order ("Cholesterol total" = "Total cholesterol")."""
+    return max(fuzz.ratio(a, b, **kwargs), fuzz.token_sort_ratio(a, b, **kwargs))
+
+
+def _excluded(query: str) -> bool:
+    words = set(query.split())
+    return bool(words & _EXCLUDED_NAME_WORDS) or any(p in query for p in _EXCLUDED_NAME_PHRASES)
+
+
+def _name_variants(text: str) -> list[str]:
+    """Normalized forms of a printed name without its parenthetical, qualifiers or comma tail."""
+    out = []
+    no_paren = re.sub(r"\([^)]*\)?", " ", text)
+    out.append(normalize_name(no_paren))
+    inner = re.findall(r"\(([^)]*)\)", text)
+    if len(inner) == 1 and no_paren.strip():
+        out.append(normalize_name(inner[0]))  # "AST (SGOT)": either name, they agree or not
+    for base in (no_paren, no_paren.split(",")[0]):
+        out.append(" ".join(_NAME_QUALIFIERS.sub(" ", normalize_name(base)).split()))
+    return [v for v in dict.fromkeys(out) if v]
 
 
 # --------------------------------------------------------------------------- units
@@ -271,8 +339,11 @@ _NUM = r"\d+(?:[.,]\d+)*"
 
 
 def parse_range(text: str, decimal_comma: bool) -> tuple[float | None, float | None, bool] | None:
-    """Parse "12.0 - 16.0", "< 200", ">= 40" (with optional brackets). None if not a range."""
-    s = text.translate(_DASHES).strip().strip("()[]")
+    """Parse "12.0 - 16.0", "4.5 to 5.5", "< 200", ">= 40", "[<=5.6]". None if not a range."""
+    s = text.strip().strip("()[]").strip()
+    s = s.replace("<=", "≤").replace("=<", "≤").replace(">=", "≥").replace("=>", "≥")
+    s = re.sub(r"(?<=\d)\s*(?:to|TO|To)\s*(?=\d)", "-", s)
+    s = s.translate(_DASHES)
     s = re.sub(r"\s+", " ", s)
 
     def num(x: str) -> float | None:
@@ -297,86 +368,220 @@ def parse_range(text: str, decimal_comma: bool) -> tuple[float | None, float | N
 
 
 # --------------------------------------------------------------------------- rows
+#
+# A result line is a test name followed, in any order, by: the value, an optional flag word
+# (H/L/High/Low/Normal...), the unit, and the lab's printed range. Real reports print these
+# columns in different orders (value-unit-range, value-flag-range-unit, value-flag-unit-range,
+# ...), so each token after the name is classified by what it looks like, not by position.
 
-def _starts_range(t: Token) -> bool:
+_ORDINAL = {"st", "nd", "rd", "th"}
+# A number (or a range) with a unit glued on: "44.9%", "5.9mmol/L", "12.0-16.0g/dL", "<200mg/dL".
+_GLUED = re.compile(rf"^([<>≤≥=(\[]*{_NUM}(?:\s*[-–—]\s*{_NUM})?[)\]]?)([%A-Za-zµμ/].*)$")
+_UNITISH = re.compile(r"[A-Za-zµμ%/]")
+_DATE_OR_ID = re.compile(r"\d[-/.][A-Za-z]{3}[-/.]\d|\d:\d\d|\d{5,}|\d+/\d+/\d+")  # "07-Mar-18", IDs
+_MAX_RANGE_TOKENS = 4  # "13.0", "-", "17.0", plus a bracket or operator split off
+
+
+# A power-of-ten unit, possibly garbled: "10^9/L", "10%12/L", "103/µL", "x1043/uL".
+_POWER_UNIT = re.compile(r"^[xX×*]?[1lI][0O]\W*\d{0,2}\W*/")
+
+
+def _split_glued(tokens: Sequence[Token], key: str) -> list[Token]:
+    out: list[Token] = []
+    for t in tokens:
+        m = _GLUED.match(t.text)
+        if (m and not is_numeric_like(t.text) and m.group(2).lower() not in _ORDINAL
+                and not _POWER_UNIT.match(t.text) and exact_unit(key, t.text) is None):
+            out += [Token(m.group(1), t.conf), Token(m.group(2), t.conf)]
+        else:
+            out.append(t)
+    return out
+
+
+def _starts_value(t: Token) -> bool:
+    """Where the name ends: a number, a glued number, or the start of a range."""
+    if is_numeric_like(t.text):
+        return True
     s = t.text.lstrip("([")
-    if "/" in s:  # "10^9/L" is a unit; ranges never contain a slash
-        return False
-    return bool(s) and (s[0].isdigit() or s[0] in "<>≤≥")
+    m = re.match(r"\d+([A-Za-z]*)", s)
+    if m:
+        return m.group(1).lower() not in _ORDINAL
+    return bool(s) and s[0] in "<>≤≥" and any(c.isdigit() for c in s)
 
 
-_GLUED_UNIT = re.compile(r"^(\d[\d.,]*)([%A-Za-zµμ][^\s]*)$")
+def _flag_of(t: Token) -> str | None:
+    """"H", "L", "N" for a flag word, "" for a flag qualifier, None for anything else."""
+    s = t.text.upper().strip(".,:;'\"“”‘’`()[]")
+    if s in FLAGS:
+        return FLAGS[s]
+    if s in FLAG_QUALIFIERS:
+        return ""
+    for q in FLAG_QUALIFIERS:  # glued: "VeryHigh"
+        if s.startswith(q) and len(s) > len(q) + 1 and s[len(q):] in FLAGS:
+            return FLAGS[s[len(q):]]
+    return None
+
+
+def _find_ranges(rest: Sequence[Token], decimal_comma: bool) -> list[tuple[int, int, tuple]]:
+    """Token spans [i, j) that parse as a printed range, left to right, never overlapping."""
+    spans = []
+    i = 0
+    while i < len(rest):
+        for n in range(min(_MAX_RANGE_TOKENS, len(rest) - i), 0, -1):
+            text = " ".join(t.text for t in rest[i:i + n])
+            if "/" in text or not any(c.isdigit() for c in text):
+                continue  # "10^9/L" is a unit; ranges never contain a slash
+            parsed = parse_range(text, decimal_comma)
+            if parsed is not None:
+                spans.append((i, i + n, parsed))
+                i += n
+                break
+        else:
+            i += 1
+    return spans
+
+
+def exact_unit(key: str, raw: str) -> str | None:
+    """The display unit when ``raw`` (or a deterministic clean-up of it) is valid for the test."""
+    for v in _unit_variants(raw):
+        if units.is_supported(key, v):
+            return units.resolve_unit(key, v)
+    return None
+
+
+def _unit_runs(rest: Sequence[Token], kinds: Sequence[str]) -> list[list[Token]]:
+    """Maximal runs of unclassified tokens that could be (part of) a unit."""
+    runs: list[list[Token]] = []
+    cur: list[Token] = []
+    for t, k in zip(rest, kinds):
+        if k == "" and _UNITISH.search(t.text) and not _DATE_OR_ID.search(t.text):
+            cur.append(t)
+        else:
+            if cur:
+                runs.append(cur)
+            cur = []
+    if cur:
+        runs.append(cur)
+    return runs
+
+
+def _choose_unit(key: str, runs: list[list[Token]]) -> tuple[list[Token], str | None, bool]:
+    """(tokens, display unit, exact). An exact unit anywhere on the line wins; otherwise the
+    first unit-like run is matched approximately (and the row will be marked Check)."""
+    for run in runs:
+        cands = [run] + ([[t] for t in run] if len(run) > 1 else [])
+        for c in cands:
+            u = exact_unit(key, "".join(t.text for t in c))
+            if u is not None:
+                return c, u, True
+    for run in runs:
+        text = "".join(t.text for t in run)
+        if len(run) == 1 and text.isalpha() and len(text) > 6:
+            continue  # a plain word ("Calculated"), not a unit
+        u, exact = resolve_unit(key, text)
+        return run, u, exact
+    return [], None, False
 
 
 def parse_line(tokens: Sequence[Token], decimal_comma: bool) -> ParsedRow | None:
     """Parse one line into a row, or None when it is not a test result line."""
     tokens = list(tokens)
-    idx = None
-    for i, t in enumerate(tokens):
-        if i == 0:
-            continue
-        if is_numeric_like(t.text):
-            idx = i
-            break
-        m = _GLUED_UNIT.match(t.text)
-        if m:  # value with the unit glued on: "44.9%", "5.9mmol/L"
-            tokens[i:i + 1] = [Token(m.group(1), t.conf), Token(m.group(2), t.conf)]
-            idx = i
-            break
+    idx = next((i for i, t in enumerate(tokens) if i > 0 and _starts_value(t)), None)
     if idx is None:
         return None
-    key, score, printed = match_name(tokens[:idx])
+    name_toks, rest = tokens[:idx], tokens[idx:]
+    # A unit printed between the name and the value ("Glucose mg/dL 84") is not part of the name.
+    while len(name_toks) > 1 and re.search(r"[/%^]", name_toks[-1].text):
+        rest.insert(0, name_toks.pop())
+    key, score, printed = match_name(name_toks)
     if key is None:
         return None
-    line_text = " ".join(t.text for t in tokens)
-    row = ParsedRow(analyte=key, printed_name=printed, name_score=score, line_text=line_text)
+    rest = _split_glued(rest, key)
+    row = ParsedRow(analyte=key, printed_name=printed, name_score=score,
+                    line_text=" ".join(t.text for t in tokens))
 
-    # Value (a space can split thousands in decimal-comma reports: "6 800").
-    vtoks = [tokens[idx]]
-    j = idx + 1
-    if (decimal_comma and j < len(tokens) and re.fullmatch(r"\d{1,3}", tokens[idx].text)
-            and re.fullmatch(r"\d{3}(?:,\d+)?", tokens[j].text)):
-        vtoks.append(tokens[j])
-        j += 1
+    kinds = [""] * len(rest)  # "", "range", "value", "flag"
+    ranges = _find_ranges(rest, decimal_comma)
+    for a, b, _ in ranges:
+        kinds[a:b] = ["range"] * (b - a)
+
+    # Value: the first number that is not part of a range. A space can split thousands in
+    # decimal-comma reports ("6 800").
+    vi = next((i for i, t in enumerate(rest) if kinds[i] == "" and is_numeric_like(t.text)), None)
+    if vi is None:
+        # A value with debris attached ("60.6_", "202,——sC«sTW/L"): keep the leading number;
+        # debris with letters or digits makes the reading uncertain.
+        for i, t in enumerate(rest):
+            m = re.match(r"^[(\[]*(\d[\d.,]*?)[.,]?([^\d.,].*)$", t.text) if kinds[i] == "" else None
+            if m:
+                rest[i] = Token(m.group(1), t.conf)
+                if any(c.isalnum() for c in m.group(2)):
+                    row.issues.append("value printed with unexpected characters")
+                vi = i
+                break
+    if vi is None:
+        return None
+    vtoks = [rest[vi]]
+    kinds[vi] = "value"
+    if (decimal_comma and vi + 1 < len(rest) and kinds[vi + 1] == ""
+            and re.fullmatch(r"\d{1,3}", rest[vi].text) and re.fullmatch(r"\d{3}(?:,\d+)?", rest[vi + 1].text)):
+        vtoks.append(rest[vi + 1])
+        kinds[vi + 1] = "value"
     row.value_text = "".join(t.text for t in vtoks)
     row.value_conf = min(t.conf for t in vtoks)
     row.value, issues = parse_number(row.value_text, decimal_comma)
     row.issues += issues
+    # Other numbers (a previous result, a second column) are neither unit nor flag.
+    for i, t in enumerate(rest):
+        if kinds[i] == "" and is_numeric_like(t.text):
+            kinds[i] = "number"
 
-    # Flag, unit, range (then an optional repeated unit after the range).
-    rest = list(tokens[j:])
-    unit_toks: list[Token] = []
-    k = 0
-    while k < len(rest) and not _starts_range(rest[k]):
-        flag = FLAGS.get(rest[k].text.upper().strip(".,"))
-        if flag and not unit_toks and not row.flag:
-            row.flag = flag
-        else:
-            unit_toks.append(rest[k])
-        k += 1
-    range_toks = rest[k:]
-    # Drop a unit repeated after the range ("12.0 - 16.0 g/dL").
-    while range_toks and not any(c.isdigit() for c in range_toks[-1].text):
-        range_toks = range_toks[:-1]
+    # Flags. A lone "L" right after "mmol/" is the end of a unit, not a Low flag.
+    for i, t in enumerate(rest):
+        if kinds[i] != "":
+            continue
+        f = _flag_of(t)
+        if f is None:
+            continue
+        if f in ("L", "H") and len(t.text) == 1 and i > 0 and kinds[i - 1] == "" \
+                and exact_unit(key, rest[i - 1].text + t.text) is not None:
+            continue
+        kinds[i] = "flag"
+        if f in ("H", "L") and not row.flag:
+            row.flag = f
+        elif f == "N":
+            row.flag_normal = True
 
+    unit_toks, row.unit, row.unit_exact = _choose_unit(key, _unit_runs(rest, kinds))
     if unit_toks:
         row.unit_text = "".join(t.text for t in unit_toks)
         row.unit_conf = min(t.conf for t in unit_toks)
-        row.unit, row.unit_exact = resolve_unit(key, row.unit_text)
 
-    if range_toks:
-        rtext = " ".join(t.text for t in range_toks)
-        parsed = parse_range(rtext, decimal_comma)
-        # A unit can be glued to the end of the range ("12.0-16.0g/dL"): retry without it.
-        if parsed is None:
-            m = re.match(rf"^(.*?{_NUM})\s*([A-Za-zµμ%/^*\d]*[A-Za-zµμ%/][A-Za-zµμ%/^*\d]*)\)?$", rtext)
-            if m:
-                parsed = parse_range(m.group(1), decimal_comma)
-        if parsed is not None:
-            row.range_low, row.range_high, row.range_high_exclusive = parsed
-            row.range_text = rtext.strip("()[] ")
-            row.range_conf = min(t.conf for t in range_toks)
+    if ranges:
+        a, b, parsed = ranges[0]
+        row.range_low, row.range_high, row.range_high_exclusive = parsed
+        row.range_text = " ".join(t.text for t in rest[a:b]).strip("()[] ")
+        row.range_conf = min(t.conf for t in rest[a:b])
     return row
+
+
+def _join_wrapped(lines: list[list[Token]]) -> list[list[Token]]:
+    """Join a line that holds only a test name with the next line when that one starts with
+    the value (the name wrapped, or was printed slightly above its row)."""
+    out: list[list[Token]] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if (i + 1 < len(lines) and lines[i] and lines[i + 1]
+                and not any(_starts_value(t) for t in line[1:])
+                and _starts_value(lines[i + 1][0])
+                and match_name(line)[0] is not None):
+            out.append(line + lines[i + 1])
+            i += 2
+            continue
+        out.append(line)
+        i += 1
+    return out
 
 
 def parse_words(words: Sequence[Word]) -> list[ParsedRow]:
@@ -384,7 +589,7 @@ def parse_words(words: Sequence[Word]) -> list[ParsedRow]:
     lines = [clean_tokens(line) for line in group_lines(words)]
     decimal_comma = detect_decimal_comma(lines)
     rows: dict[str, ParsedRow] = {}
-    for tokens in lines:
+    for tokens in _join_wrapped(lines):
         row = parse_line(tokens, decimal_comma)
         if row is None:
             continue

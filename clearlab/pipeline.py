@@ -121,6 +121,31 @@ def decimal_shift_suspect(value: float, rr: ReferenceRange) -> bool:
             and (rr.high is None or shifted <= rr.high * DECIMAL_SHIFT_NEAR))
 
 
+def _printed_decimals(text: str) -> int:
+    """Digits after the decimal separator in a printed number ("26.3" -> 1, "206" -> 0)."""
+    m = re.search(r"[.,](\d+)\s*$", text.strip())
+    return len(m.group(1)) if m else 0
+
+
+def decimal_shift_ruled_out(row: ParsedRow, value: float, rr: ReferenceRange, source: str | None) -> bool:
+    """Whether the lab's own printing confirms a far-out value, so no decimal point was lost.
+
+    * the lab printed an H (or L) flag on the same side as the value; or
+    * the lab's printed range was read confidently (and is the range used), and the value's
+      printed decimals fit it: far above the range, at least as many decimals as the range
+      ("206" next to "10 - 40" is consistent, while "79" next to "4.0 - 11.0" suggests "7.9"
+      lost its decimal point); far below, no more decimals than the range.
+    """
+    far_high = rr.high is not None and value > rr.high
+    if row.flag == ("H" if far_high else "L"):
+        return True
+    if source == LAB_SOURCE and row.range_text:
+        range_dp = max(_printed_decimals(x) for x in re.findall(r"\d+(?:[.,]\d+)?", row.range_text))
+        value_dp = _printed_decimals(row.value_text)
+        return value_dp >= range_dp if far_high else value_dp <= range_dp
+    return False
+
+
 def _range_text(rr: ReferenceRange, unit: str) -> str:
     low, high = range_in_unit(rr, unit)
     if low is None:
@@ -170,8 +195,8 @@ def evaluate_row(row: ParsedRow, age: float | None, sex: str | None,
                  options: Options = DEFAULT_OPTIONS, flag_column: bool = False) -> dict:
     """Compare one parsed row with its reference range and build the result dict.
 
-    ``flag_column`` says the report prints H/L flags (some row has one), so a row without a
-    flag is one the lab considers within its range.
+    ``flag_column`` says the report prints flags (some row has H, L or an explicit "Normal"),
+    so a row without a flag is one the lab considers within its range.
     """
     a = ANALYTES[row.analyte]
     issues = reading_issues(row)
@@ -194,12 +219,13 @@ def evaluate_row(row: ParsedRow, age: float | None, sex: str | None,
                  if row.value is not None and unit is not None else None)
     computed = classify(canonical, rr) if canonical is not None and rr is not None else None
 
-    if computed is not None and decimal_shift_suspect(canonical, rr):
+    if (computed is not None and decimal_shift_suspect(canonical, rr)
+            and not decimal_shift_ruled_out(row, canonical, rr, source)):
         issues.append("possible misplaced decimal point")
     reasons = list(issues)
     if cited is None:
         reasons.append("no reference range for this age")
-    if computed is not None and (row.flag or flag_column):
+    if computed is not None and (row.flag or row.flag_normal or flag_column):
         expected = {"H": HIGH, "L": LOW}.get(row.flag, OK)
         if computed != expected:
             reasons.append("lab flag disagrees")
@@ -253,11 +279,16 @@ def evaluate_row(row: ParsedRow, age: float | None, sex: str | None,
     }
 
 
+def prints_flags(rows: list[ParsedRow]) -> bool:
+    """Whether the report has a flag column: some row is marked H, L or "Normal"."""
+    return any(r.flag or r.flag_normal for r in rows)
+
+
 def analyze(image, age: float | None, sex: str | None, options: Options = DEFAULT_OPTIONS) -> list[dict]:
     """Read a lab report image and compare every recognized test with its reference range."""
     ocr = read_words(image, options.preprocess)
     rows = parse_words(ocr.words)
-    flag_column = any(r.flag for r in rows)
+    flag_column = prints_flags(rows)
     return [evaluate_row(r, age, normalize_sex(sex), options, flag_column) for r in rows]
 
 

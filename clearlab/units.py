@@ -52,8 +52,12 @@ MOLAR_MOL_PER_L: dict[str, float] = {
 _ENZYME = {"U/L": (1.0, 0.0), "IU/L": (1.0, 0.0), "µkat/L": (60.0, 0.0)}
 _COUNT_E9 = {
     "10^9/L": (1.0, 0.0), "G/L": (1.0, 0.0), "10^3/µL": (1.0, 0.0), "K/µL": (1.0, 0.0),
-    "/µL": (1e-3, 0.0), "cells/µL": (1e-3, 0.0), "/mm3": (1e-3, 0.0),
+    "10^3/mm3": (1.0, 0.0), "K/mm3": (1.0, 0.0),
+    "/µL": (1e-3, 0.0), "cells/µL": (1e-3, 0.0), "/mm3": (1e-3, 0.0), "cells/mm3": (1e-3, 0.0),
 }
+# 1 lakh = 100,000: 1 lakh/mm3 = 10^5/µL = 100 x 10^9/L (platelets on South Asian reports).
+_PLATELETS = {**_COUNT_E9, "lakh/mm3": (100.0, 0.0)}
+_RBC = ("10^12/L", "T/L", "10^6/µL", "M/µL", "million/µL", "10^6/mm3", "M/mm3")
 
 
 @dataclass(frozen=True)
@@ -75,12 +79,9 @@ class UnitSpec:
 SPECS: dict[str, UnitSpec] = {
     "hemoglobin": UnitSpec(("g/dL", "g/L", "mmol/L"), molar_mass=16114.5),
     "hematocrit": UnitSpec(("%", "L/L"), extra={"%": (1.0, 0.0), "L/L": (100.0, 0.0)}),
-    "rbc": UnitSpec(
-        ("10^12/L", "T/L", "10^6/µL", "M/µL", "million/µL"),
-        extra={u: (1.0, 0.0) for u in ("10^12/L", "T/L", "10^6/µL", "M/µL", "million/µL")},
-    ),
+    "rbc": UnitSpec(_RBC, extra={u: (1.0, 0.0) for u in _RBC}),
     "wbc": UnitSpec(tuple(_COUNT_E9), extra=_COUNT_E9),
-    "platelets": UnitSpec(tuple(_COUNT_E9), extra=_COUNT_E9),
+    "platelets": UnitSpec(tuple(_PLATELETS), extra=_PLATELETS),
     "mcv": UnitSpec(("fL", "µm3"), extra={"fL": (1.0, 0.0), "µm3": (1.0, 0.0)}),
     "ferritin": UnitSpec(("ng/mL", "µg/L")),
     "iron": UnitSpec(("µg/dL", "µmol/L", "mg/L"), molar_mass=55.845),
@@ -111,16 +112,23 @@ _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 def normalize_unit(unit: str) -> str:
     """Return a lowercase, spacing-free comparison key for a printed unit.
 
-    Folds µ/μ/u, the many spellings of powers of ten (x10^9, 10*9, 10E9, ×10⁹),
-    "mm³"/"cu mm", and "million"/"thou" prefixes on per-microlitre counts.
+    Folds µ/μ/u/mc, the many spellings of powers of ten (x10^9, 10*9, 10E9, ×10⁹),
+    "mm³"/"cu mm"/"cumm" (a bare "cumm" on a count means per mm³), "million"/"thou"/"lakh"
+    prefixes on counts, "gm" for g, and the old "g%"/"mg%" (per 100 mL, i.e. per dL).
     """
     s = unicodedata.normalize("NFKC", unit).strip()
     s = s.replace("µ", "u").replace("μ", "u").translate(_SUPERSCRIPTS)
     s = re.sub(r"\s+", "", s).lower()
     s = re.sub(r"^[x×*]?10(?:\^|\*|e|\*\*)?(\d+)", r"10^\1", s)
+    s = re.sub(r"(^|/)mc(?=[lg])", r"\1u", s)  # "K/mcL", "mcg/dL"
     s = s.replace("cumm", "mm3").replace("mm^3", "mm3").replace("/cmm", "/mm3")
-    s = re.sub(r"^(?:mill|million|mil)/", "m/", s)
+    if s in ("mm3", "cmm"):
+        s = "/mm3"
+    s = re.sub(r"^(?:mill|million|millions|mil)/", "m/", s)
     s = re.sub(r"^(?:thou|thousand)/", "k/", s)
+    s = re.sub(r"^lakhs?/", "lakh/", s)
+    s = re.sub(r"(^|/)gms?(?=/|%|$)", r"\1g", s)  # "gm/dL", "gm%"
+    s = re.sub(r"^([mu]?g)%$", r"\1/dl", s)  # "g%" = g per 100 mL = g/dL
     return s
 
 
