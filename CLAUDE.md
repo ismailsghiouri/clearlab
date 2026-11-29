@@ -40,3 +40,24 @@
 - Results table
 - Attributions
 - One line disclosing AI tools: Claude Design for the UI, Claude Code for the code.
+
+## v2 plan
+1. The 14 external reports become "external-dev": allowed for development
+   from now on. Report v2 scores on them clearly labelled "seen during
+   development". Keep v1 numbers frozen at `eval-freeze`.
+2. Make the parser layout-agnostic: classify tokens on each line by type
+   (test name, number, flag word like Normal/High/Low/H/L, range pattern,
+   unit) instead of relying on column order. Support value-flag-range-unit
+   and other real-world orders, and units like K/mcL, gm%, x10E3/uL.
+3. Extend eval/generate.py with synthetic layouts copying those real
+   column orders and units (new seed; keep the old test split untouched).
+4. Decimal-shift guard: don't trigger it when the lab's printed H/L flag or
+   printed range agrees with the reading (fixes ALT 206 / GGT 263).
+5. Tune on dev + external-dev only, until external-dev is clearly usable.
+6. Collect a fresh external-test set: 15+ public sample reports from
+   sources NOT used before, same licence rules, ground truth written
+   before running the pipeline on them. Show me the list before scoring.
+7. Freeze as `eval-freeze-v2`, run the final eval ONCE on the synthetic
+   test split + fresh external-test, update the README with v1 and v2
+   side by side (what failed in v1, what changed), push. The live app
+   redeploys automatically.
