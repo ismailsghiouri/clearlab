@@ -35,7 +35,8 @@ ClearLab is an educational tool, not a medical device. It does not replace your 
 6. **Flag.** A row is marked **Check** when the reading is uncertain: low OCR confidence; a
    repaired or unreadable value; a missing or unrecognized unit; a physiologically implausible
    value; a value more than 5x beyond the range that would fit with the decimal point moved one
-   place; or a lab H/L flag that disagrees with the computed status.
+   place (unless the lab's printed H/L flag or range confirms the reading); or a lab H/L flag
+   that disagrees with the computed status.
 
 Supported tests: hemoglobin, hematocrit, red and white blood cells, platelets, MCV, ferritin,
 iron, glucose, HbA1c, total/LDL/HDL cholesterol, triglycerides, creatinine, BUN, urea, ALT,
@@ -84,25 +85,43 @@ stored.
 ## How to reproduce the evaluation
 
 ```bash
-python -m pytest                                   # unit tests
-python -m eval.generate --check                    # synthetic reports (fixed seed), checked against
-                                                   # eval/expected_manifest.json
-python -m eval.evaluate                            # dev split, all configurations
-python -m eval.external.fetch                      # download the external sample reports
-python -m eval.evaluate --split external           # external set
-python -m eval.evaluate --split test --final       # held-out test split
+python -m pytest                                      # unit tests
+python -m eval.generate --check                       # v1 synthetic reports (fixed seed)
+python -m eval.generate --set v2 --check              # v2 synthetic layouts (own seed)
+python -m eval.external.fetch                         # download external-dev samples
+python -m eval.external.fetch --set test              # download external-test samples
+
+python -m eval.evaluate                               # dev split, all configurations
+python -m eval.evaluate --split dev2                  # v2-layout dev split
+python -m eval.evaluate --split external-dev          # samples seen during v2 development
+
+python -m eval.evaluate --split test --final          # held out: run once, for the final numbers
+python -m eval.evaluate --split test2 --final
+python -m eval.evaluate --split external-test --final
+
+python -m eval.evaluate --ci-table                    # all saved results with 95% intervals
 ```
 
-Results go to `eval/results/<split>.json` and are merged into `eval/results.json` (with the
-git commit and Tesseract version). The final numbers below come from a single run at the git
-tag `eval-freeze`. No tuning was done after that tag.
+Results go to `eval/results/v2/<split>.json` and are merged into `eval/results_v2.json` (with
+the git commit and Tesseract version). The v2 numbers below come from a **single run at the
+git tag `eval-freeze-v2`**; the v1 numbers are kept unchanged from the tag `eval-freeze`
+(`eval/results.json`). No tuning was done after either tag.
 
-**Data.** 150 synthetic reports (50 dev, 100 test) produced by `eval/generate.py` with a fixed
-seed: fictional patients, random values (each row abnormal with probability 0.3), 4 layouts,
-several fonts, US and SI units (some with decimal commas), and scan-like degradations
-(rotation, blur, noise, shading, downscaling, JPEG compression). The test split was never used for development or tuning. The external set is 14
-public sample reports from a lab-software vendor and two laboratories (see
-`eval/external/SOURCES.md`). They are not redistributed: the fetch script downloads them.
+**Data.** All synthetic data is generated with fixed seeds; patients are fictional.
+
+| Split | What | Used for |
+|---|---|---|
+| dev / test | 50 / 100 synthetic reports, 4 layouts (v1 generator) | dev: v1 and v2 development. test: held out |
+| dev2 / test2 | 50 / 100 synthetic reports, 4 new layouts copying real column orders and units (v2) | dev2: v2 development. test2: held out |
+| external-dev | 14 public sample reports (Drlogy, Flabs, ARUP) | v1: held out. **v2: seen during development** |
+| external-test | 20 public sample reports from 5 new publishers (CoreLab LIS, Access Medical Laboratories, MyPathologic, AMPATH, Cliniqa) | held out, labelled before the pipeline ran on them |
+
+Synthetic reports use random values (each row abnormal with probability 0.3), several fonts,
+US and SI units (some with decimal commas) and scan-like degradations (rotation, blur, noise,
+shading, downscaling, JPEG). The public samples are not redistributed: the fetch script
+downloads them (sources and licences in `eval/external/SOURCES.md` and
+`eval/external_test/SOURCES.md`). Their labels were written by hand from each PDF's text layer;
+a document was rejected if its patient looked real (rule in `eval/external/README.md`).
 
 **Metrics** (rows matched to ground truth by test):
 
@@ -111,66 +130,273 @@ public sample reports from a lab-software vendor and two laboratories (see
 - *Abnormal sensitivity*: abnormal rows labelled with the correct direction (Low/High).
 - *Abnormal flagged*: abnormal rows labelled Low, High or Check, i.e. not silently Normal.
 - *False-reassurance rate*: abnormal rows labelled Normal.
-- *Errors caught by Check*: rows read wrongly (or spurious) that were labelled Check.
+- *Errors caught by Check*: rows that were output but read wrongly (or spurious) and labelled
+  Check. Rows that were missed entirely are not in this denominator; they lower field accuracy.
+
+Every proportion is shown as **rate (k/n) [95% Wilson interval]**.
 
 **Ablation baseline**: the raw image goes straight to Tesseract (no preprocessing) and the
 pipeline always outputs Low/Normal/High (no Check gating). Further single-component ablations
-are in `eval/results.json`.
+are in `eval/results_v2.json`.
 
 ## Results
 
-| Metric | Dev: full | Dev: baseline | **Test: full** | Test: baseline | External: full | External: baseline |
-|---|---:|---:|---:|---:|---:|---:|
-| Reports / rows (abnormal) | 50 / 459 (140) | | **100 / 866 (249)** | | 14 / 36 (18) | |
-| Test name accuracy | 96.7% | 77.1% | **94.7%** | 76.0% | 83.3% | 83.3% |
-| Value accuracy | 90.6% | 67.5% | **90.4%** | 66.6% | 77.8% | 75.0% |
-| Unit accuracy | 90.2% | 63.4% | **87.5%** | 66.2% | 0.0% | 0.0% |
-| All three fields correct | 87.6% | 59.9% | **85.9%** | 60.9% | 0.0% | 0.0% |
-| Abnormal sensitivity (correct Low/High) | 75.0% | 56.4% | **77.9%** | 65.5% | 0.0% | 0.0% |
-| Abnormal flagged (Low/High/Check) | 95.7% | 72.9% | **96.8%** | 79.1% | 72.2% | 72.2% |
-| False-reassurance rate | 0.0% | 0.7% | **0.4%** | 0.4% | 0.0% | 0.0% |
-| Errors caught by Check | 97.6% | 81.0% | **96.0%** | 64.7% | 100.0% | 100.0% |
-| Check rate on correctly read rows | 10.4% | 0.0% | **10.2%** | 0.0% | n/a | n/a |
+### v2 final results (held out, one run at `eval-freeze-v2`)
 
-**What the numbers mean.**
+**Synthetic test split** (100 reports, 866 rows, 249 abnormal)
 
-- On the held-out synthetic test set, ClearLab read 85.9% of rows fully correctly and caught
-  96.0% of its reading errors with Check (baseline: 64.7%). One abnormal value out of 249 was
-  labelled Normal: an AST of 59 U/L (lab-flagged H) was read as 39 and the H flag was lost, so
-  the misread value fell inside the range with nothing left to contradict it.
-- **On the external set, ClearLab failed.** None of the 36 rows was read with its unit and every
-  row ended as Check (or was missed), so it labelled no value Low or High. These real layouts print
-  columns in an order the synthetic generator never produced (`value | Normal/High/Low word |
-  range | unit`). The parser therefore dropped the trailing unit or took the flag word
-  "Normal" as the unit. The safety net held: no abnormal value was labelled Normal. But the
-  app is not yet useful on these layouts, and the synthetic numbers overstate real-world
-  performance.
-- In the external set, 11 printed rows for supported tests were left out of scoring because
-  ClearLab does not support their printed unit (`K/mcL`, `M/mcL`, `gm%`, `mill/cumm`, `cumm`).
-  The pipeline still output 5 of them (all as Check), and they count as "spurious" errors in
-  the table. Eleven of the 14 external reports come from one vendor's templates (Drlogy).
-- The decimal-shift guard (added on the dev split before the freeze) raised errors caught by
-  Check on dev from 95.2% to 97.6%. It cost two true positives: very high liver enzymes (ALT
-  206, GGT 263) became Check instead of High.
+| Metric | Full pipeline | Baseline |
+|---|---:|---:|
+| Test name accuracy | 96.1% (832/866) [94.6–97.2] | 81.9% (709/866) [79.2–84.3] |
+| Value accuracy | 90.9% (787/866) [88.8–92.6] | 68.8% (596/866) [65.7–71.8] |
+| Unit accuracy | 89.6% (776/866) [87.4–91.5] | 72.5% (628/866) [69.5–75.4] |
+| All three fields correct | **87.0% (753/866) [84.5–89.0]** | 63.4% (549/866) [60.1–66.5] |
+| Abnormal sensitivity (correct Low/High) | 79.9% (199/249) [74.5–84.4] | 69.1% (172/249) [63.1–74.5] |
+| Abnormal flagged (Low/High/Check) | 96.8% (241/249) [93.8–98.4] | 81.9% (204/249) [76.7–86.2] |
+| False-reassurance rate | **0.4% (1/249) [0.1–2.2]** | 1.2% (3/249) [0.4–3.5] |
+| Errors caught by Check | **96.2% (76/79) [89.4–98.7]** | 48.4% (78/161) [40.8–56.1] |
+| Check rate on correctly read rows | 8.5% (64/753) [6.7–10.7] | 0.0% (0/549) [0.0–0.7] |
+
+**Synthetic test2 split, v2 layouts** (100 reports, 924 rows, 280 abnormal)
+
+| Metric | Full pipeline | Baseline |
+|---|---:|---:|
+| Test name accuracy | 98.3% (908/924) [97.2–98.9] | 86.7% (801/924) [84.4–88.7] |
+| Value accuracy | 95.2% (880/924) [93.7–96.4] | 70.7% (653/924) [67.7–73.5] |
+| Unit accuracy | 90.6% (837/924) [88.5–92.3] | 65.0% (601/924) [61.9–68.0] |
+| All three fields correct | **88.0% (813/924) [85.7–89.9]** | 55.7% (515/924) [52.5–58.9] |
+| Abnormal sensitivity (correct Low/High) | 77.5% (217/280) [72.3–82.0] | 62.1% (174/280) [56.3–67.6] |
+| Abnormal flagged (Low/High/Check) | 98.2% (275/280) [95.9–99.2] | 85.4% (239/280) [80.7–89.0] |
+| False-reassurance rate | **0.0% (0/280) [0.0–1.4]** | 1.1% (3/280) [0.4–3.1] |
+| Errors caught by Check | **95.8% (91/95) [89.7–98.4]** | 69.4% (200/288) [63.9–74.5] |
+| Check rate on correctly read rows | 6.0% (49/813) [4.6–7.9] | 0.0% (0/515) [0.0–0.7] |
+
+**External-test: 20 fresh public sample reports** (110 rows, **only 9 abnormal**)
+
+| Metric | Full pipeline | Baseline |
+|---|---:|---:|
+| Test name accuracy | 80.9% (89/110) [72.6–87.2] | 99.1% (109/110) [95.0–99.8] |
+| Value accuracy | 78.2% (86/110) [69.6–84.9] | 94.5% (104/110) [88.6–97.5] |
+| Unit accuracy | 74.6% (82/110) [65.7–81.8] | 91.8% (101/110) [85.2–95.6] |
+| All three fields correct | **72.7% (80/110) [63.7–80.2]** | 87.3% (96/110) [79.8–92.3] |
+| Abnormal sensitivity (correct Low/High) | 100.0% (9/9) [70.1–100.0] | 100.0% (9/9) [70.1–100.0] |
+| Abnormal flagged (Low/High/Check) | 100.0% (9/9) [70.1–100.0] | 100.0% (9/9) [70.1–100.0] |
+| False-reassurance rate | **0.0% (0/9) [0.0–29.9]** | 0.0% (0/9) [0.0–29.9] |
+| Errors caught by Check | 88.9% (8/9) [56.5–98.0] | 66.7% (10/15) [41.7–84.8] |
+| Check rate on correctly read rows | 0.0% (0/80) [0.0–4.6] | 0.0% (0/96) [0.0–3.9] |
+
+**External-test sensitivity is based on few abnormal rows.** Only 9 of the 110 rows are
+abnormal (6 from Access Medical Laboratories, 2 from Cliniqa, 1 from MyPathologic; none from
+CoreLab or AMPATH). "100% sensitivity, 0% false reassurance" here only supports, with 95% confidence, a
+sensitivity of at least 70.1% and a false-reassurance rate of at most 29.9%. It is not evidence that
+ClearLab never misses an abnormal value on real reports.
+
+### v1 and v2 side by side (full pipeline)
+
+| | v1 (`eval-freeze`) | v2 (`eval-freeze-v2`) |
+|---|---:|---:|
+| **Synthetic test**: all three fields correct | 85.9% (744/866) [83.4–88.1] | 87.0% (753/866) [84.5–89.0] |
+| Synthetic test: abnormal sensitivity | 77.9% (194/249) [72.4–82.6] | 79.9% (199/249) [74.5–84.4] |
+| Synthetic test: false reassurance | 0.4% (1/249) [0.1–2.2] | 0.4% (1/249) [0.1–2.2] |
+| Synthetic test: errors caught by Check | 96.0% (73/76) [89.0–98.7] | 96.2% (76/79) [89.4–98.7] |
+| **Real samples, held out** (v1: 14 reports; v2: 20 new reports): all three fields correct | 0.0% (0/36) [0.0–9.6] | 72.7% (80/110) [63.7–80.2] |
+| Real samples, held out: abnormal sensitivity | 0.0% (0/18) [0.0–17.6] | 100.0% (9/9) [70.1–100.0] |
+| Real samples, held out: false reassurance | 0.0% (0/18) [0.0–17.6] | 0.0% (0/9) [0.0–29.9] |
+| v1's 14 real samples, all three fields correct | 0.0% (0/36) [0.0–9.6] | 97.9% (46/47) [88.9–99.6], *seen during development* |
+
+The two "real samples, held out" rows are different report sets (v2 could not be tested on
+v1's set once it had been used for development), so they are not a like-for-like comparison.
+
+**What failed in v1.** On real sample reports, v1 read no row correctly. Real labs print
+columns in orders the v1 synthetic generator never produced (`value | Normal/High/Low word |
+range | unit`). The v1 parser assumed a fixed column order, so it dropped the trailing unit or
+took the flag word "Normal" as the unit. Every row ended as Check or was missed; the safety
+net held (no false reassurance), but the app was not useful on those layouts. v1 also rejected
+common units such as `K/mcL`, `gm%` and `cumm`, and its decimal-shift guard turned true
+high liver enzymes (ALT 206, GGT 263) into Check.
+
+**What changed in v2.**
+
+1. The 14 v1 external reports became development data ("external-dev").
+2. The parser is layout-agnostic: it classifies each token on a line (test name, number, flag
+   word, range, unit) instead of relying on column order, and handles a test name printed on
+   its own line above its values.
+3. More unit spellings (`K/mcL`, `gm%`, `mill/cumm`, `cumm`, `lakhs/cumm`, `x10E3/uL`, `mcg/dL`).
+4. Four new synthetic layouts that copy real column orders and units (dev2/test2, own seed;
+   the v1 synthetic data is unchanged).
+5. The decimal-shift guard no longer fires when the lab's printed H/L flag or range agrees
+   with the reading (ALT 206 is now High; GGT 263 with no printed flag stays Check).
+6. Tuning on dev, dev2 and external-dev only; then a fresh external-test set, labelled before
+   the first run, and one final run.
+
+**What the v2 numbers mean.**
+
+- **Synthetic data:** v2 is at least as good as v1 on the unchanged test split and reaches
+  88.0% fully correct rows on the new layouts. The one false reassurance on the test split is
+  the same as in v1: an AST of 59 U/L (lab-flagged H) read as 39 with the H flag lost.
+- **Real reports: much better than v1, but the full pipeline lost to the baseline.** On the
+  fresh external-test set, the full pipeline read 72.7% of rows fully correctly; the baseline
+  without image preprocessing read 87.3%. Most of the gap is one publisher: on CoreLab's
+  reports, the full pipeline missed 19 of 24 rows, while the baseline read 23 of 24. These
+  reports are clean PDF renders with every cell boxed by ruled lines. The preprocessing (built
+  for scan-like photos) is the likely cause, since the raw image reads fine; this was found
+  after the freeze and was not fixed, so these numbers stay as measured.
+
+  | Rows fully correct (full / baseline) | CoreLab | Access Labs | MyPathologic | AMPATH | Cliniqa |
+  |---|---:|---:|---:|---:|---:|
+  | Full pipeline | 5/24 | 59/63 | 1/3 | 13/15 | 2/5 |
+  | Baseline | 23/24 | 55/63 | 3/3 | 13/15 | 2/5 |
+
+- **Check still matters.** Without Check gating, the baseline turned misreads into confident
+  results: TSH 2.4 read as 24 (High) and an RBC of 4.6 read as 46 (High), both false alarms.
+  The full pipeline marked 8 of its 9 misreads Check.
+- **One silent error.** On one AMPATH lipid report, both configurations took the VLDL value
+  printed below the LDL row (22.4) as LDL (true value 76.6) and labelled it Normal without a
+  Check. The true value was normal too, so the status was right by luck.
+- **Excluded rows.** On external-test, 2 rows were left out of scoring by the labelling rules:
+  CoreLab's platelet counts, printed in `lakhs/μL`, a unit ClearLab does not accept (2
+  reports). No rows were excluded for Access Labs, MyPathologic, AMPATH or Cliniqa. In v1,
+  external-dev had 11 rows excluded for unaccepted units (Drlogy: 6 `cumm`, 3 `mill/cumm`;
+  Flabs: 1 `gm%`, 1 `Million/cumm`); v2 accepts these units, so all 47 rows are now scored.
+  Rows for tests ClearLab does not support (e.g. total T3/T4, MCH, sodium) are never labelled.
+
+<details>
+<summary>All splits with 95% intervals (v1 frozen, v2 development splits)</summary>
+
+Generated by `python -m eval.evaluate --ci-table`. v1 test and v1 external were held out at
+`eval-freeze`; dev, dev2 and (for v2) external-dev were used for tuning, so their numbers are
+optimistic.
+
+#### v1 (eval-freeze): dev
+
+| Metric | full | baseline |
+|---|---:|---:|
+| Test name accuracy | 96.7% (444/459) [94.7–98.0] | 77.1% (354/459) [73.1–80.7] |
+| Value accuracy | 90.6% (416/459) [87.6–93.0] | 67.5% (310/459) [63.1–71.7] |
+| Unit accuracy | 90.2% (414/459) [87.1–92.6] | 63.4% (291/459) [58.9–67.7] |
+| All three fields correct | 87.6% (402/459) [84.2–90.3] | 59.9% (275/459) [55.4–64.3] |
+| Abnormal sensitivity (correct Low/High) | 75.0% (105/140) [67.2–81.4] | 56.4% (79/140) [48.1–64.4] |
+| Abnormal flagged (Low/High/Check) | 95.7% (134/140) [91.0–98.0] | 72.9% (102/140) [65.0–79.5] |
+| False-reassurance rate (abnormal -> Normal) | 0.0% (0/140) [0.0–2.7] | 0.7% (1/140) [0.1–3.9] |
+| Normal rows labelled Normal | 79.9% (255/319) [75.2–84.0] | 63.9% (204/319) [58.5–69.0] |
+| Errors caught by Check | 97.6% (41/42) [87.7–99.6] | 81.0% (64/79) [71.0–88.1] |
+| Check rate on correctly read rows | 10.4% (42/402) [7.8–13.8] | 0.0% (0/275) [0.0–1.4] |
+
+50 reports, 459 result rows, 140 abnormal. Cells: rate (k/n) [95% Wilson interval].
+
+#### v1 (eval-freeze): test
+
+| Metric | full | baseline |
+|---|---:|---:|
+| Test name accuracy | 94.7% (820/866) [93.0–96.0] | 76.0% (658/866) [73.0–78.7] |
+| Value accuracy | 90.4% (783/866) [88.3–92.2] | 66.6% (577/866) [63.4–69.7] |
+| Unit accuracy | 87.5% (758/866) [85.2–89.6] | 66.2% (573/866) [62.9–69.2] |
+| All three fields correct | 85.9% (744/866) [83.4–88.1] | 60.9% (527/866) [57.6–64.0] |
+| Abnormal sensitivity (correct Low/High) | 77.9% (194/249) [72.4–82.6] | 65.5% (163/249) [59.4–71.1] |
+| Abnormal flagged (Low/High/Check) | 96.8% (241/249) [93.8–98.4] | 79.1% (197/249) [73.6–83.7] |
+| False-reassurance rate (abnormal -> Normal) | 0.4% (1/249) [0.1–2.2] | 0.4% (1/249) [0.1–2.2] |
+| Normal rows labelled Normal | 77.0% (475/617) [73.5–80.1] | 60.1% (371/617) [56.2–63.9] |
+| Errors caught by Check | 96.0% (73/76) [89.0–98.7] | 64.7% (86/133) [56.2–72.3] |
+| Check rate on correctly read rows | 10.2% (76/744) [8.2–12.6] | 0.0% (0/527) [0.0–0.7] |
+
+100 reports, 866 result rows, 249 abnormal. Cells: rate (k/n) [95% Wilson interval].
+
+#### v1 (eval-freeze): external
+
+| Metric | full | baseline |
+|---|---:|---:|
+| Test name accuracy | 83.3% (30/36) [68.1–92.1] | 83.3% (30/36) [68.1–92.1] |
+| Value accuracy | 77.8% (28/36) [61.9–88.3] | 75.0% (27/36) [58.9–86.2] |
+| Unit accuracy | 0.0% (0/36) [0.0–9.6] | 0.0% (0/36) [0.0–9.6] |
+| All three fields correct | 0.0% (0/36) [0.0–9.6] | 0.0% (0/36) [0.0–9.6] |
+| Abnormal sensitivity (correct Low/High) | 0.0% (0/18) [0.0–17.6] | 0.0% (0/18) [0.0–17.6] |
+| Abnormal flagged (Low/High/Check) | 72.2% (13/18) [49.1–87.5] | 72.2% (13/18) [49.1–87.5] |
+| False-reassurance rate (abnormal -> Normal) | 0.0% (0/18) [0.0–17.6] | 0.0% (0/18) [0.0–17.6] |
+| Normal rows labelled Normal | 0.0% (0/18) [0.0–17.6] | 0.0% (0/18) [0.0–17.6] |
+| Errors caught by Check | 100.0% (36/36) [90.4–100.0] | 100.0% (35/35) [90.1–100.0] |
+| Check rate on correctly read rows | n/a | n/a |
+
+14 reports, 36 result rows, 18 abnormal. Cells: rate (k/n) [95% Wilson interval].
+
+#### v2: dev
+
+| Metric | full | baseline |
+|---|---:|---:|
+| Test name accuracy | 97.8% (449/459) [96.0–98.8] | 81.9% (376/459) [78.1–85.2] |
+| Value accuracy | 91.9% (422/459) [89.1–94.1] | 70.2% (322/459) [65.8–74.2] |
+| Unit accuracy | 92.6% (425/459) [89.8–94.7] | 70.6% (324/459) [66.3–74.6] |
+| All three fields correct | 89.3% (410/459) [86.2–91.8] | 63.8% (293/459) [59.3–68.1] |
+| Abnormal sensitivity (correct Low/High) | 77.9% (109/140) [70.3–83.9] | 65.0% (91/140) [56.8–72.4] |
+| Abnormal flagged (Low/High/Check) | 97.1% (136/140) [92.9–98.9] | 75.7% (106/140) [68.0–82.1] |
+| False-reassurance rate (abnormal -> Normal) | 0.0% (0/140) [0.0–2.7] | 1.4% (2/140) [0.4–5.1] |
+| Normal rows labelled Normal | 82.1% (262/319) [77.5–86.0] | 68.7% (219/319) [63.4–73.5] |
+| Errors caught by Check | 97.4% (38/39) [86.8–99.6] | 60.2% (50/83) [49.5–70.1] |
+| Check rate on correctly read rows | 9.5% (39/410) [7.0–12.7] | 0.0% (0/293) [0.0–1.3] |
+
+50 reports, 459 result rows, 140 abnormal. Cells: rate (k/n) [95% Wilson interval].
+
+#### v2: dev2
+
+| Metric | full | baseline |
+|---|---:|---:|
+| Test name accuracy | 98.3% (404/411) [96.5–99.2] | 87.1% (358/411) [83.5–90.0] |
+| Value accuracy | 96.8% (398/411) [94.7–98.1] | 72.5% (298/411) [68.0–76.6] |
+| Unit accuracy | 91.5% (376/411) [88.4–93.8] | 67.6% (278/411) [63.0–72.0] |
+| All three fields correct | 90.8% (373/411) [87.6–93.2] | 58.1% (239/411) [53.3–62.8] |
+| Abnormal sensitivity (correct Low/High) | 81.1% (120/148) [74.0–86.6] | 62.8% (93/148) [54.8–70.2] |
+| Abnormal flagged (Low/High/Check) | 98.0% (145/148) [94.2–99.3] | 87.8% (130/148) [81.6–92.2] |
+| False-reassurance rate (abnormal -> Normal) | 0.7% (1/148) [0.1–3.7] | 0.7% (1/148) [0.1–3.7] |
+| Normal rows labelled Normal | 86.3% (227/263) [81.6–90.0] | 61.6% (162/263) [55.6–67.3] |
+| Errors caught by Check | 96.8% (30/31) [83.8–99.4] | 65.5% (78/119) [56.6–73.5] |
+| Check rate on correctly read rows | 7.0% (26/373) [4.8–10.0] | 0.0% (0/239) [0.0–1.6] |
+
+50 reports, 411 result rows, 148 abnormal. Cells: rate (k/n) [95% Wilson interval].
+
+#### v2: external-dev
+
+| Metric | full | baseline |
+|---|---:|---:|
+| Test name accuracy | 100.0% (47/47) [92.4–100.0] | 95.7% (45/47) [85.8–98.8] |
+| Value accuracy | 100.0% (47/47) [92.4–100.0] | 93.6% (44/47) [82.8–97.8] |
+| Unit accuracy | 97.9% (46/47) [88.9–99.6] | 93.6% (44/47) [82.8–97.8] |
+| All three fields correct | 97.9% (46/47) [88.9–99.6] | 91.5% (43/47) [80.1–96.6] |
+| Abnormal sensitivity (correct Low/High) | 77.3% (17/22) [56.6–89.9] | 90.9% (20/22) [72.2–97.5] |
+| Abnormal flagged (Low/High/Check) | 100.0% (22/22) [85.1–100.0] | 95.5% (21/22) [78.2–99.2] |
+| False-reassurance rate (abnormal -> Normal) | 0.0% (0/22) [0.0–14.9] | 0.0% (0/22) [0.0–14.9] |
+| Normal rows labelled Normal | 100.0% (25/25) [86.7–100.0] | 92.0% (23/25) [75.0–97.8] |
+| Errors caught by Check | 100.0% (1/1) [20.6–100.0] | 50.0% (1/2) [9.4–90.5] |
+| Check rate on correctly read rows | 8.7% (4/46) [3.4–20.3] | 0.0% (0/43) [0.0–8.2] |
+
+14 reports, 47 result rows, 22 abnormal. Cells: rate (k/n) [95% Wilson interval].
+
+The dev2 false reassurance is an HbA1c of 20 mmol/mol, just below the lower limit: the
+generator prints that range rounded to "20 – 38" and OCR lost the `L*` flag.
+
+</details>
 
 ## Known limitations
 
-- **Synthetic data.** Development and the main test set are synthetic. The external set shows
-  that real report layouts (column order, flag words, units like `cumm` or `gm%`) break the
-  parser, and that the synthetic results do not transfer.
+- **Real-report coverage is thin.** The held-out real set has 20 reports from 5 publishers and
+  only 9 abnormal rows; the synthetic sets are much larger but synthetic.
+- **Preprocessing can hurt clean digital reports.** On CoreLab's ruled-grid PDF reports the
+  full pipeline missed most rows that the raw image reads correctly (found after the freeze,
+  not fixed).
+- **Rows close together.** A value printed on a neighbouring line can be taken for the test
+  (VLDL read as LDL on one report) without a Check.
 - **Adults only.** Reference ranges are adult (18+) ranges. Pregnancy-specific ranges are not
   covered.
 - **LDL threshold.** LDL is flagged High from 130 mg/dL (ABIM "borderline-high"), while many
   labs flag from 100 mg/dL ("optimal" < 100). When the lab's printed range is read, it is used
   instead.
 - **Decimal loss.** A lost decimal point that lands the value inside or near the range
-  cannot be detected. The 5x guard only catches large shifts: on dev, BUN 7.5 read as 75 (about
-  3x the limit) was still labelled High.
+  cannot be detected. The 5x guard only catches large shifts, and it is skipped when the lab's
+  printed flag or range confirms the reading.
 - **Tesseract version differences.** Results were measured with Tesseract 5.4.0 (Windows). The
   live app runs the Debian package (5.3.x), and OCR output, and therefore the numbers, can
   differ slightly between versions.
 - **One page.** Only the first page of a PDF is read.
-- **English only**, 23 tests, and a fixed list of units per test.
+- **English only**, 23 tests, and a fixed list of units per test (e.g. `lakhs/μL` is not
+  accepted).
 
 ## Attributions
 
@@ -183,7 +409,8 @@ are in `eval/results.json`.
   (SIL Open Font License), loaded from Google Fonts.
 - Fonts used to render synthetic reports: DejaVu fonts (Bitstream Vera licence) and STIX fonts
   (SIL Open Font License); licence files in `eval/fonts/`.
-- External sample reports: Drlogy, Flabs LIS and ARUP Laboratories (see
-  `eval/external/SOURCES.md`); not redistributed.
+- External sample reports: Drlogy, Flabs LIS and ARUP Laboratories (external-dev, see
+  `eval/external/SOURCES.md`); CoreLab LIS, Access Medical Laboratories, MyPathologic, AMPATH
+  and Cliniqa (external-test, see `eval/external_test/SOURCES.md`). Not redistributed.
 
 UI designed with Claude Design; code written with Claude Code.
