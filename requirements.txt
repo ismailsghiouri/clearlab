@@ -1,3 +1,4 @@
+fpdf2==2.9.0
 numpy==2.4.6
 opencv-python-headless==5.1.0.95
 pillow==12.3.0

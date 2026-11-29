@@ -15,6 +15,7 @@ import streamlit as st
 from clearlab.ocr import OcrUnavailable
 from clearlab.pipeline import analyze, questions_for
 from clearlab.sample_data import sample_report
+from clearlab.summary_pdf import build_summary_pdf
 
 # --------------------------------------------------------------------------- tokens + global CSS
 
@@ -452,8 +453,11 @@ def render_results(results: list[dict], *, profile: dict | None = None,
                       horizontal_alignment="distribute", gap=None):
         st.html(LOGO_HTML, width="content")
         with st.container(horizontal=True, key="cl-header-actions", width="content", gap=None):
-            st.button("Download summary (PDF)", key="download", disabled=True,
-                      help="Coming soon")
+            st.download_button(
+                "Download summary (PDF)", key="download",
+                data=build_summary_pdf(results, profile=profile, questions=questions, is_sample=is_sample),
+                file_name="clearlab-summary.pdf", mime="application/pdf", on_click="ignore",
+            )
             st.button("New report", key="new_report", type="primary", on_click=_go, args=("home",))
 
     with st.container(key="cl-results-main", gap=None):
