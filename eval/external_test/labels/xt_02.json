@@ -1,0 +1,43 @@
+{
+  "id": "xt_02",
+  "publisher": "CoreLab LIS (corelablis.com)",
+  "title": "Kidney Function Test (KFT)",
+  "source_url": "https://www.corelablis.com/Kidney_Function_Test_(KFT).pdf",
+  "page": 1,
+  "patient": {
+    "age": 44,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "creatinine",
+      "printed_name": "Serum Creatinine",
+      "value": 1,
+      "unit": "mg/dl",
+      "range_text": "0.72 - 1.18",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "urea",
+      "printed_name": "Serum Urea",
+      "value": 30,
+      "unit": "mg/dl",
+      "range_text": "15 - 45",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "bun",
+      "printed_name": "BUN",
+      "value": 14.01,
+      "unit": "mg/dL",
+      "range_text": "7 - 20",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "676db40918bd8e6919ebdfe1aeee7fcf544ff0a506473eb653a9a7bea53d21d8"
+}

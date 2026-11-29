@@ -1,0 +1,124 @@
+{
+  "id": "xt_08",
+  "publisher": "Access Medical Laboratories (accessmedlab.com)",
+  "title": "Sample report 779 (CBC + chemistry)",
+  "source_url": "https://accessmedlab.com/assets/pdf/779_Sample_Report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 39,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "wbc",
+      "printed_name": "WHITE BLOOD CELL",
+      "value": 5.5,
+      "unit": "K/ul",
+      "range_text": "3.9 - 11.4",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "rbc",
+      "printed_name": "RED BLOOD CELL",
+      "value": 3.66,
+      "unit": "M/ul",
+      "range_text": "3.80 - 5.50",
+      "flag": "L",
+      "status": "low"
+    },
+    {
+      "analyte": "hemoglobin",
+      "printed_name": "HEMOGLOBIN",
+      "value": 11.5,
+      "unit": "g/dl",
+      "range_text": "11.5 - 15.2",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hematocrit",
+      "printed_name": "HEMATOCRIT",
+      "value": 35.2,
+      "unit": "%",
+      "range_text": "34.0 - 47.0",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "mcv",
+      "printed_name": "MCV",
+      "value": 95,
+      "unit": "fl",
+      "range_text": "80.0 - 100.0",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "platelets",
+      "printed_name": "PLATELET COUNT",
+      "value": 205,
+      "unit": "k/ul",
+      "range_text": "140 - 400",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "glucose",
+      "printed_name": "GLUCOSE",
+      "value": 75,
+      "unit": "mg/dl",
+      "range_text": "65 - 100",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "bun",
+      "printed_name": "BUN",
+      "value": 13,
+      "unit": "mg/dl",
+      "range_text": "6 - 20",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "creatinine",
+      "printed_name": "CREATININE, SERUM",
+      "value": 0.9,
+      "unit": "mg/dl",
+      "range_text": "0.5 - 1.0",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "bilirubin",
+      "printed_name": "BILIRUBIN, TOTAL",
+      "value": 1.0,
+      "unit": "mg/dl",
+      "range_text": "0.3 - 1.2",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "alt",
+      "printed_name": "ALT",
+      "value": 20,
+      "unit": "U/L",
+      "range_text": "0 - 48",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ast",
+      "printed_name": "AST",
+      "value": 20,
+      "unit": "U/L",
+      "range_text": "0 - 32",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "6278be2b750e5871805fa81e734b7d50a1562abffc88c6dd77fd9dbe7492fc19"
+}

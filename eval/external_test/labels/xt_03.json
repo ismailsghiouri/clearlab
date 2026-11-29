@@ -1,0 +1,43 @@
+{
+  "id": "xt_03",
+  "publisher": "CoreLab LIS (corelablis.com)",
+  "title": "Liver Function Test (LFT)",
+  "source_url": "https://www.corelablis.com/Liver_Function_Test_(LFT).pdf",
+  "page": 1,
+  "patient": {
+    "age": 44,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "bilirubin",
+      "printed_name": "Serum Bilirubin (Total)",
+      "value": 1,
+      "unit": "mg/dl",
+      "range_text": "0.2 - 1.2",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "alt",
+      "printed_name": "SGPT (ALT)",
+      "value": 27,
+      "unit": "U/L",
+      "range_text": "13 - 40",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ast",
+      "printed_name": "SGOT (AST)",
+      "value": 19,
+      "unit": "U/L",
+      "range_text": "0 - 37",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "feb83a8a21c8ca6d5a35943b56ed768869e17eb3e8733b981c2ae0069af4f11c"
+}

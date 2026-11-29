@@ -1,0 +1,25 @@
+{
+  "id": "xt_06",
+  "publisher": "CoreLab LIS (corelablis.com)",
+  "title": "HbA1c",
+  "source_url": "https://www.corelablis.com/HbA1c.pdf",
+  "page": 1,
+  "patient": {
+    "age": 44,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "hba1c",
+      "printed_name": "HbA1c",
+      "value": 5.4,
+      "unit": "%",
+      "range_text": "< 5.7",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "8c84eb859e5500dc5124d05ecf663fc3bcb18f17a29ae4448c121062164b8251"
+}

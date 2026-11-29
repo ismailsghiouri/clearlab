@@ -1,0 +1,43 @@
+{
+  "id": "xt_18",
+  "publisher": "AMPATH (ampath.com)",
+  "title": "Dummy report BC0966 (LFT)",
+  "source_url": "https://www.ampath.com/report/dummy/BC0966.pdf",
+  "page": 1,
+  "patient": {
+    "age": 40,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "bilirubin",
+      "printed_name": "Bilirubin Total",
+      "value": 0.8,
+      "unit": "mg/dL",
+      "range_text": "<1.1",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ast",
+      "printed_name": "Aspartate Aminotransferase (AST/SGOT)",
+      "value": 31,
+      "unit": "U/L",
+      "range_text": "< 40",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "alt",
+      "printed_name": "Alanine aminotransferase - (ALT / SGPT)",
+      "value": 28,
+      "unit": "U/L",
+      "range_text": "< 41.0",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "cf24c4e00c523fc3e5e7b4da8db0d60adda9f2479f8a988dfeaca5a1d6e75cc9"
+}

@@ -1,0 +1,52 @@
+{
+  "id": "xt_09",
+  "publisher": "Access Medical Laboratories (accessmedlab.com)",
+  "title": "CP1 sample report (cardiac/lipids)",
+  "source_url": "https://amlcdn.accessmedlab.com/prod/client/assets/pdf/CP1_Sample_Report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 37,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "total_cholesterol",
+      "printed_name": "CHOLESTEROL, TOTAL",
+      "value": 150,
+      "unit": "mg/dl",
+      "range_text": "<200",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "triglycerides",
+      "printed_name": "TRIGLYCERIDES",
+      "value": 100,
+      "unit": "mg/dl",
+      "range_text": "<150",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hdl",
+      "printed_name": "HDL CHOLESTEROL",
+      "value": 50,
+      "unit": "mg/dl",
+      "range_text": ">40",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ldl",
+      "printed_name": "LDL CHOLESTEROL, calc.",
+      "value": 80,
+      "unit": "mg/dl",
+      "range_text": "<100",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "d15a13116b1df53c5bf6e27ef14df929e7ecfab45a44b6d97442d977a80d6dc6"
+}

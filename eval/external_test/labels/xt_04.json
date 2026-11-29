@@ -1,0 +1,52 @@
+{
+  "id": "xt_04",
+  "publisher": "CoreLab LIS (corelablis.com)",
+  "title": "Lipid Profile",
+  "source_url": "https://www.corelablis.com/Lipid_Profile.pdf",
+  "page": 1,
+  "patient": {
+    "age": 44,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "total_cholesterol",
+      "printed_name": "Total Cholesterol",
+      "value": 162.5,
+      "unit": "mg/dl",
+      "range_text": "125 - 200",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hdl",
+      "printed_name": "HDL Cholesterol",
+      "value": 57.5,
+      "unit": "mg/dl",
+      "range_text": "35 - 80",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "triglycerides",
+      "printed_name": "Triglycerides",
+      "value": 112.5,
+      "unit": "mg/dl",
+      "range_text": "25 - 200",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ldl",
+      "printed_name": "LDL Cholesterol",
+      "value": 82.5,
+      "unit": "mg/dL",
+      "range_text": "< 100",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "b6aa1f1152197b9c0586f3289eb4f6458b19ef6c609052c5b4c6d0152176c83c"
+}

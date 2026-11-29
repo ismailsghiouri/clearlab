@@ -124,11 +124,54 @@ def score_report(truth: dict, results: list[dict]) -> dict:
     return c
 
 
+Z95 = 1.959963984540054
+
+
+def wilson(k: int, n: int, z: float = Z95) -> list[float] | None:
+    """95% Wilson score interval for k successes out of n (None when n == 0)."""
+    if not n:
+        return None
+    p = k / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z / (1 + z * z / n) * (p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5
+    return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
+
+
+def denominators(s: dict) -> dict[str, int]:
+    """Denominator of each proportion in a summary (also works on the frozen v1 summaries)."""
+    rows, abn = s["rows"], s["abnormal_rows"]
+    correct = round((s["row_accuracy_all_fields"] or 0) * rows)
+    return {"name_accuracy": rows, "value_accuracy": rows, "unit_accuracy": rows,
+            "row_accuracy_all_fields": rows, "abnormal_sensitivity": abn, "abnormal_flagged": abn,
+            "false_reassurance_rate": abn, "normal_specificity": rows - abn,
+            "errors_caught_by_check": s["error_rows"], "check_rate_on_correct_rows": correct}
+
+
+def ci95(s: dict) -> dict[str, dict]:
+    """Numerator, denominator and Wilson 95% interval for every proportion in a summary.
+
+    Numerators are recovered as round(rate * n); with rates stored to 4 decimals and n < 2000
+    this is exact.
+    """
+    out = {}
+    for key, n in denominators(s).items():
+        rate = s.get(key)
+        k = None if rate is None else round(rate * n)
+        out[key] = {"k": k, "n": n, "ci95": None if k is None else wilson(k, n)}
+    return out
+
+
 def summarize(counts: list[dict]) -> dict:
     tot = {k: sum(c[k] for c in counts) for k in counts[0]}
     div = lambda a, b: round(a / b, 4) if b else None  # noqa: E731
+    s = _summary(tot, len(counts), div)
+    s["ci95"] = {k: v["ci95"] for k, v in ci95(s).items()}
+    return s
+
+
+def _summary(tot: dict, reports: int, div) -> dict:
     return {
-        "reports": len(counts),
+        "reports": reports,
         "rows": tot["rows"],
         "name_accuracy": div(tot["name"], tot["rows"]),
         "value_accuracy": div(tot["value"], tot["rows"]),
@@ -198,19 +241,40 @@ ROWS = [
 ]
 
 
+def cell(s: dict, key: str) -> str:
+    """'85.9% (744/866) [83.4–88.1]': rate, counts and 95% Wilson interval."""
+    c = ci95(s)[key]
+    if s.get(key) is None or c["ci95"] is None:
+        return "n/a"
+    lo, hi = c["ci95"]
+    return f"{100 * s[key]:.1f}% ({c['k']}/{c['n']}) [{100 * lo:.1f}–{100 * hi:.1f}]"
+
+
 def markdown_table(summaries: dict[str, dict]) -> str:
     names = list(summaries)
     lines = ["| Metric | " + " | ".join(names) + " |", "|---|" + "---:|" * len(names)]
     for label, key in ROWS:
-        cells = []
-        for n in names:
-            v = summaries[n][key]
-            cells.append("n/a" if v is None else f"{100 * v:.1f}%")
-        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+        lines.append(f"| {label} | " + " | ".join(cell(summaries[n], key) for n in names) + " |")
     first = summaries[names[0]]
     lines.append(f"\n{first['reports']} reports, {first['rows']} result rows, "
-                 f"{first['abnormal_rows']} abnormal.")
+                 f"{first['abnormal_rows']} abnormal. Cells: rate (k/n) [95% Wilson interval].")
     return "\n".join(lines)
+
+
+def ci_tables(configs: tuple[str, ...] = ("full", "baseline")) -> str:
+    """README tables with 95% Wilson intervals for every split, v1 (eval-freeze) and v2.
+
+    Reads the saved results only; runs nothing.
+    """
+    parts = []
+    for title, path in (("v1 (eval-freeze)", HERE / "results.json"), ("v2", HERE / "results_v2.json")):
+        if not path.exists():
+            continue
+        splits = json.loads(path.read_text(encoding="utf-8"))["splits"]
+        for split, by_cfg in splits.items():
+            chosen = {c: by_cfg[c] for c in configs if c in by_cfg}
+            parts.append(f"### {title}: {split}\n\n{markdown_table(chosen)}\n")
+    return "\n".join(parts)
 
 
 def write_combined() -> Path:
@@ -248,7 +312,13 @@ def main(argv: list[str] | None = None) -> int:
                     help="configuration(s) to run (default: all)")
     ap.add_argument("--final", action="store_true", help="required to run on the held-out test split")
     ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--ci-table", action="store_true",
+                    help="print the saved v1 and v2 results with 95%% Wilson intervals (runs nothing)")
     args = ap.parse_args(argv)
+    if args.ci_table:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(ci_tables())
+        return 0
     if args.split in HELD_OUT and not args.final:
         print(f"The {args.split} split is held out. Run it only once, for the final numbers, with --final.",
               file=sys.stderr)

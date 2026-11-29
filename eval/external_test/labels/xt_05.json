@@ -1,0 +1,25 @@
+{
+  "id": "xt_05",
+  "publisher": "CoreLab LIS (corelablis.com)",
+  "title": "Thyroid Function Test (TFT)",
+  "source_url": "https://www.corelablis.com/Thyroid_Function_test_(TFT).pdf",
+  "page": 1,
+  "patient": {
+    "age": 44,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "tsh",
+      "printed_name": "TSH",
+      "value": 2.4,
+      "unit": "µIU/mL",
+      "range_text": "0.3 - 4.5",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "d577bb8c65ad01036df96b69365eaeffcdd8725e9e147316d783c2bd1339c713"
+}

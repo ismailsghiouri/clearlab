@@ -1,0 +1,52 @@
+{
+  "id": "xt_17",
+  "publisher": "AMPATH (ampath.com)",
+  "title": "Dummy report BC0153 (lipid profile)",
+  "source_url": "https://ampath.com/report/dummy/BC0153.pdf",
+  "page": 1,
+  "patient": {
+    "age": 40,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "total_cholesterol",
+      "printed_name": "Cholesterol Total - Serum",
+      "value": 165.0,
+      "unit": "mg/dL",
+      "range_text": "No risk: <200",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "triglycerides",
+      "printed_name": "Triglycerides",
+      "value": 112.0,
+      "unit": "mg/dL",
+      "range_text": "Normal: <150",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hdl",
+      "printed_name": "Cholesterol - HDL (Direct)",
+      "value": 66.0,
+      "unit": "mg/dL",
+      "range_text": "High Risk: <40; No Risk: >60",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ldl",
+      "printed_name": "LDL Chol, Calculated",
+      "value": 76.6,
+      "unit": "mg/dL",
+      "range_text": "Optimal:<100",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "5f76069f4ba194546c0dd040767c4827d48cf7ae6d599299e6cad9c039351a86"
+}

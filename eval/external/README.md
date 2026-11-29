@@ -22,18 +22,41 @@ Patient"). The repository is public and must contain **no real patient data**:
   redistributed, keep it out of git (see "Files you cannot redistribute" below) and still
   record its URL in `SOURCES.md` so others can download it.
 
+### Patient and staff names (applies to every source, external-dev and external-test)
+
+- **Reject a document if the patient looks real**: a realistic full name, a plausible
+  phone number or address, or anything else that could identify a person. Accept only
+  obvious placeholders ("John Doe", "TEST, PATIENT", "Sample Patient", "Mr. DEMO", a report
+  code such as "MR.BC0153"). When in doubt, reject.
+- **Staff names are acceptable** (ordering physician, pathologist, lab director, technician)
+  when they appear on a publisher's **own official sample** report.
+- **Never copy any person's name** (patient, physician or staff) into labels, `SOURCES.md`,
+  READMEs or anything else in this repository. Labels record only the printed test rows and
+  the patient's age and sex.
+
 ## Current set
 
-14 reports (36 scored rows, 18 abnormal) listed in `SOURCES.md`. To reproduce:
+14 reports listed in `SOURCES.md`. Since v2 this set is **external-dev**: it was used to
+develop v2 (layout-agnostic parser, more unit spellings), so v2 scores on it are labelled
+"seen during development" and are not a held-out result. The fresh held-out set is in
+`eval/external_test/`.
+
+- v1 (tag `eval-freeze`): 36 scored rows (18 abnormal); 11 rows excluded because ClearLab v1
+  did not accept their printed unit (Drlogy: 6 `cumm`, 3 `mill/cumm`; Flabs: 1 `gm%`,
+  1 `Million/cumm`).
+- v2: those units are now supported, so all 47 rows (22 abnormal) are scored and none is
+  excluded.
+
+To reproduce:
 
 ```
 python -m eval.external.fetch
-python -m eval.evaluate --split external --config full --config baseline
+python -m eval.evaluate --split external-dev --config full --config baseline
 ```
 
 Labels live in `labels/ext_NN.json`; each also lists `excluded_rows`: rows for supported tests
-whose printed unit ClearLab does not accept (e.g. `K/mcL`, `gm%`, `cumm`), left out of scoring
-per the rules below and reported separately in the main README.
+whose printed unit ClearLab does not accept, left out of scoring per the rules below and
+reported separately in the main README.
 
 ## Adding a report
 

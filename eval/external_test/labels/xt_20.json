@@ -1,0 +1,61 @@
+{
+  "id": "xt_20",
+  "publisher": "Cliniqa (cliniqa.cloud, NesChade Global Ltd)",
+  "title": "Sample report (made-up lab)",
+  "source_url": "https://cliniqa.cloud/samples/grace-lab-sample-report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 34,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "hemoglobin",
+      "printed_name": "Haemoglobin",
+      "value": 10.2,
+      "unit": "g/dL",
+      "range_text": "12.0 – 16.0",
+      "flag": "L",
+      "status": "low"
+    },
+    {
+      "analyte": "hematocrit",
+      "printed_name": "Packed cell volume (PCV)",
+      "value": 31,
+      "unit": "%",
+      "range_text": "36 – 46",
+      "flag": "L",
+      "status": "low"
+    },
+    {
+      "analyte": "wbc",
+      "printed_name": "White blood cells",
+      "value": 6.4,
+      "unit": "×10⁹/L",
+      "range_text": "4.0 – 11.0",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "platelets",
+      "printed_name": "Platelets",
+      "value": 210,
+      "unit": "×10⁹/L",
+      "range_text": "150 – 400",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "glucose",
+      "printed_name": "Fasting blood sugar",
+      "value": 5.1,
+      "unit": "mmol/L",
+      "range_text": "3.9 – 5.6",
+      "flag": "",
+      "status": "ok"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "baae812847f3a30b4cb70d632fd4f25be4b6ffe519690a3891ef75cb4af2fa08"
+}

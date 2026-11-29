@@ -1,0 +1,115 @@
+{
+  "id": "xt_14",
+  "publisher": "Access Medical Laboratories (accessmedlab.com)",
+  "title": "Revive male sample report",
+  "source_url": "https://amlcdn.accessmedlab.com/prod/client/assets/pdf/Revive_male_sample_report.pdf",
+  "page": 1,
+  "patient": {
+    "age": null,
+    "sex": "male"
+  },
+  "rows": [
+    {
+      "analyte": "glucose",
+      "printed_name": "GLUCOSE",
+      "value": 99,
+      "unit": "mg/dl",
+      "range_text": "65 - 100",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "bun",
+      "printed_name": "BUN",
+      "value": 16,
+      "unit": "mg/dl",
+      "range_text": "6 - 20",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "creatinine",
+      "printed_name": "CREATININE, SERUM",
+      "value": 0.8,
+      "unit": "mg/dl",
+      "range_text": "0.7 - 1.3",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "bilirubin",
+      "printed_name": "BILIRUBIN, TOTAL",
+      "value": 0.3,
+      "unit": "mg/dl",
+      "range_text": "0.3 - 1.2",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "alt",
+      "printed_name": "ALT",
+      "value": 12,
+      "unit": "U/L",
+      "range_text": "0 - 48",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ast",
+      "printed_name": "AST",
+      "value": 15,
+      "unit": "U/L",
+      "range_text": "0 - 38",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ferritin",
+      "printed_name": "FERRITIN",
+      "value": 53.5,
+      "unit": "ng/ml",
+      "range_text": "10.5 - 307.3",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "triglycerides",
+      "printed_name": "TRIGLYCERIDES",
+      "value": 107,
+      "unit": "mg/dl",
+      "range_text": "<150",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "total_cholesterol",
+      "printed_name": "CHOLESTEROL, TOTAL",
+      "value": 203,
+      "unit": "mg/dl",
+      "range_text": "0 - <200",
+      "flag": "H",
+      "status": "high"
+    },
+    {
+      "analyte": "hdl",
+      "printed_name": "HDL CHOLESTEROL",
+      "value": 60,
+      "unit": "mg/dl",
+      "range_text": ">40",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "ldl",
+      "printed_name": "LDL CHOLESTEROL, calc.",
+      "value": 122,
+      "unit": "mg/dl",
+      "range_text": "<100",
+      "flag": "H",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "9bbd1f2134526363663a99a47c7f265f72bd57584bc5fb82096279592c65fdee"
+}

@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{rid}: download failed ({e})", file=sys.stderr)
             failed += 1
             continue
-        if not data.startswith(b"%PDF"):
+        if b"%PDF" not in data[:1024]:  # some servers prepend whitespace before the header
             print(f"{rid}: not a PDF (the source may have moved): {url}", file=sys.stderr)
             failed += 1
             continue

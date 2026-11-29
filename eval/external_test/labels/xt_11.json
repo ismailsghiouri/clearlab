@@ -1,0 +1,97 @@
+{
+  "id": "xt_11",
+  "publisher": "Access Medical Laboratories (accessmedlab.com)",
+  "title": "3004 sample report",
+  "source_url": "https://amlcdn.accessmedlab.com/prod/client/assets/pdf/3004_sample_report.pdf",
+  "page": 1,
+  "patient": {
+    "age": 36,
+    "sex": "female"
+  },
+  "rows": [
+    {
+      "analyte": "wbc",
+      "printed_name": "WHITE BLOOD CELL",
+      "value": 9.0,
+      "unit": "K/ul",
+      "range_text": "3.9 - 11.4",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "rbc",
+      "printed_name": "RED BLOOD CELL",
+      "value": 4.55,
+      "unit": "M/ul",
+      "range_text": "3.80 - 5.50",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hemoglobin",
+      "printed_name": "HEMOGLOBIN",
+      "value": 13.0,
+      "unit": "g/dl",
+      "range_text": "11.5 - 15.2",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "hematocrit",
+      "printed_name": "HEMATOCRIT",
+      "value": 40.0,
+      "unit": "%",
+      "range_text": "38.0 - 51.0",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "mcv",
+      "printed_name": "MCV",
+      "value": 100.0,
+      "unit": "fl",
+      "range_text": "83 - 103",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "platelets",
+      "printed_name": "PLATELET COUNT",
+      "value": 400,
+      "unit": "k/ul",
+      "range_text": "140 - 400",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "glucose",
+      "printed_name": "GLUCOSE",
+      "value": 100,
+      "unit": "mg/dl",
+      "range_text": "65 - 100",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "bun",
+      "printed_name": "BUN",
+      "value": 10,
+      "unit": "mg/dl",
+      "range_text": "6 - 20",
+      "flag": "",
+      "status": "ok"
+    },
+    {
+      "analyte": "creatinine",
+      "printed_name": "CREATININE, SERUM",
+      "value": 1.1,
+      "unit": "mg/dl",
+      "range_text": "0.5 - 1.0",
+      "flag": "H",
+      "status": "high"
+    }
+  ],
+  "excluded_rows": [],
+  "label_note": "Written by hand from the PDF text layer of page 1 (checked against the rendered page) before the pipeline was run on this report.",
+  "sha256": "05ef03b5867b005ca4f23108da34344f926407f7debe77266772a91a40aed47b"
+}
