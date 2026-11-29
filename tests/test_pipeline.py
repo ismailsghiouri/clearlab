@@ -122,7 +122,7 @@ def test_no_check_gating_option():
 def test_questions_never_empty():
     assert pipeline.questions_for([])
     qs = pipeline.questions_for([evaluate_row(row(), 34, "female")])
-    assert "Hemoglobin" in qs[0]
+    assert "hemoglobin" in qs[0].lower()
 
 
 def test_end_to_end_on_a_dev_report():

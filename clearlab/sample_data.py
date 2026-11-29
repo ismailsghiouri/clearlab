@@ -5,6 +5,8 @@ Each result dict has the shape render_results() expects:
 where status is one of "low", "high", "ok", "check".
 """
 
+from clearlab.questions import questions_for
+
 SAMPLE_PROFILE = {"age": 34, "sex": "Female"}
 
 SAMPLE_RESULTS = [
@@ -48,11 +50,7 @@ SAMPLE_RESULTS = [
     },
 ]
 
-SAMPLE_QUESTIONS = [
-    "Could my low hemoglobin and ferritin explain my tiredness?",
-    "Should we look for the cause of low iron?",
-    "My fasting glucose is slightly high. Should I repeat the test?",
-]
+SAMPLE_QUESTIONS = questions_for(SAMPLE_RESULTS)
 
 
 def sample_report() -> dict:

@@ -29,6 +29,7 @@ from clearlab.analytes import ANALYTES
 from clearlab.explain import explain
 from clearlab.ocr import DEFAULT_PREPROCESS, Preprocess, read_words
 from clearlab.parse import ParsedRow, parse_words
+from clearlab.questions import questions_for  # re-exported; UI text, not analysis
 from clearlab.reference import (
     HIGH, LOW, OK, ReferenceRange, _fmt, classify, normalize_sex, range_in_unit, select_range,
 )
@@ -290,21 +291,6 @@ def analyze(image, age: float | None, sex: str | None, options: Options = DEFAUL
     rows = parse_words(ocr.words)
     flag_column = prints_flags(rows)
     return [evaluate_row(r, age, normalize_sex(sex), options, flag_column) for r in rows]
-
-
-def questions_for(results: list[dict]) -> list[str]:
-    """Neutral questions to bring to the doctor, built from the results (no diagnosis)."""
-    qs = []
-    for r in results:
-        if r["status"] in (LOW, HIGH):
-            word = "below" if r["status"] == LOW else "above"
-            qs.append(f"My {r['name']} result is {word} the reference range. What could explain it, "
-                      f"and does it need a follow-up test?")
-    if any(r["status"] == CHECK for r in results):
-        qs.append("Can we go over the values ClearLab could not read clearly?")
-    if not qs:
-        qs.append("Is there anything in these results you would like to follow up on?")
-    return qs[:5]
 
 
 __all__ = ["analyze", "evaluate_row", "questions_for", "Options", "DEFAULT_OPTIONS", "OK", "CHECK"]

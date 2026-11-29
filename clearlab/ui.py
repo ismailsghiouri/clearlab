@@ -13,7 +13,8 @@ from urllib.parse import quote
 import streamlit as st
 
 from clearlab.ocr import OcrUnavailable
-from clearlab.pipeline import analyze, questions_for
+from clearlab.pipeline import analyze
+from clearlab.questions import questions_for
 from clearlab.sample_data import sample_report
 from clearlab.summary_pdf import build_summary_pdf
 
