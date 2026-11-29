@@ -1,5 +1,5 @@
-# ClearLab on Hugging Face Spaces (Docker SDK with Streamlit; the built-in Streamlit SDK
-# was retired by Hugging Face in 2025). Also runs locally:
+# ClearLab in Docker (e.g. for Hugging Face Spaces, Docker SDK). The live app runs on
+# Streamlit Community Cloud with packages.txt instead. Run locally:
 #   docker build -t clearlab . && docker run -p 8501:8501 clearlab
 FROM python:3.11-slim
 

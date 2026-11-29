@@ -5,7 +5,8 @@ English: what the test measures, whether the value is within the reference range
 age and sex, and what to ask your doctor. It never gives a diagnosis or treatment advice.
 When it is not sure it read a value correctly, it says **Check** instead of guessing.
 
-**Live app:** HF_SPACE_URL
+**Live app:** https://clearlab-frxzvdksz4gcszkkdecaje.streamlit.app/ (Streamlit Community Cloud;
+it may take a minute to wake up)
 
 Built for the Devpost "AI for Medicine" hackathon.
 
@@ -58,7 +59,7 @@ streamlit run app.py
 
 Open http://localhost:8501, then click **Try a sample report** or upload a report image or PDF.
 
-Or with Docker (the same image as the live app):
+Or with Docker:
 
 ```bash
 docker build -t clearlab .
@@ -69,7 +70,7 @@ docker run -p 8501:8501 clearlab
 
 Pinned in `requirements.txt`: streamlit 1.59.2, pytesseract 0.3.13, opencv-python-headless
 5.1.0.95, numpy 2.4.6, pillow 12.3.0, pypdfium2 5.15.2, rapidfuzz 3.14.6, pytest 9.1.1.
-System packages (`packages.txt`, `Dockerfile`): `tesseract-ocr`, `tesseract-ocr-eng`.
+System packages (`packages.txt` for Streamlit Community Cloud, `Dockerfile`): `tesseract-ocr`, `tesseract-ocr-eng`.
 
 Configuration:
 
