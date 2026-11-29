@@ -4,11 +4,13 @@ Every report is fictional: random synthetic patient, random values. Nothing is
 derived from real patient data.
 
 Usage (from the repo root):
-    python -m eval.generate                 # 150 reports -> eval/data/{dev,test}/
+    python -m eval.generate                 # 150 v1 reports -> eval/data/{dev,test}/
     python -m eval.generate --check         # also verify SHA-256 against eval/expected_manifest.json
+    python -m eval.generate --set v2 --check  # 150 v2-layout reports -> eval/data_v2/{dev,test}/
+                                              # (checked against eval/expected_manifest_v2.json)
 
 Output per report: <id>.jpg and <id>.json. The split is fixed by the seed:
-50 dev reports (for development) and 100 held-out test reports (evaluation only).
+50 dev reports (for development) and 100 held-out test reports (evaluation only), per set.
 """
 
 from __future__ import annotations
@@ -137,7 +139,35 @@ P_SPELLING = 0.3
 TWO_DP = {"rbc", "creatinine", "bilirubin", "ft4", "tsh"}
 INTEGER = {"alt", "ast", "ggt", "platelets", "ferritin", "iron", "glucose",
            "total_cholesterol", "ldl", "hdl", "triglycerides", "bun"}
-PER_UL = {"/µL", "cells/µL", "/mm3"}
+PER_UL = {"/µL", "cells/µL", "/mm3", "cells/mm3"}
+
+# Printed test names of the v1 reports, frozen at the git tag eval-freeze: synonyms added later
+# to clearlab/analytes.py must not change the v1 reports (checked by expected_manifest.json).
+V1_SYNONYMS: dict[str, tuple[str, ...]] = {
+    'hemoglobin': ('Hemoglobin', 'Haemoglobin', 'Hb', 'Hgb', 'HGB'),
+    'hematocrit': ('Hematocrit', 'Haematocrit', 'Hct', 'HCT', 'PCV', 'Packed cell volume'),
+    'rbc': ('Red blood cells', 'Red blood cell count', 'RBC', 'RBC count', 'Erythrocytes', 'Erythrocyte count', 'Red cell count'),
+    'wbc': ('White blood cells', 'White blood cell count', 'WBC', 'WBC count', 'Leukocytes', 'Leucocytes', 'Leukocyte count', 'White cell count', 'Total leukocyte count'),
+    'platelets': ('Platelets', 'Platelet count', 'PLT', 'Thrombocytes', 'Thrombocyte count'),
+    'mcv': ('MCV', 'Mean corpuscular volume', 'Mean cell volume'),
+    'ferritin': ('Ferritin', 'Serum ferritin', 'Ferritin, serum'),
+    'iron': ('Serum iron', 'Iron', 'Iron, serum', 'Fe'),
+    'glucose': ('Fasting glucose', 'Glucose', 'Glucose, fasting', 'Fasting blood glucose', 'Fasting plasma glucose', 'FBG', 'FPG', 'Blood glucose', 'Glycemia'),
+    'hba1c': ('HbA1c', 'Hemoglobin A1c', 'Haemoglobin A1c', 'A1C', 'Glycated hemoglobin', 'Glycated haemoglobin', 'Glycosylated hemoglobin'),
+    'total_cholesterol': ('Total cholesterol', 'Cholesterol', 'Cholesterol, total', 'CHOL', 'TC'),
+    'ldl': ('LDL cholesterol', 'LDL', 'LDL-C', 'LDL-cholesterol', 'Cholesterol, LDL', 'Low-density lipoprotein'),
+    'hdl': ('HDL cholesterol', 'HDL', 'HDL-C', 'HDL-cholesterol', 'Cholesterol, HDL', 'High-density lipoprotein'),
+    'triglycerides': ('Triglycerides', 'Triglyceride', 'TG', 'TRIG'),
+    'creatinine': ('Creatinine', 'Serum creatinine', 'Creatinine, serum', 'CREA', 'Creat'),
+    'bun': ('Blood urea nitrogen', 'BUN', 'Urea nitrogen', 'Urea nitrogen, blood'),
+    'urea': ('Urea', 'Serum urea', 'Blood urea', 'Urea, serum'),
+    'alt': ('ALT', 'ALAT', 'SGPT', 'GPT', 'Alanine aminotransferase', 'Alanine transaminase'),
+    'ast': ('AST', 'ASAT', 'SGOT', 'GOT', 'Aspartate aminotransferase', 'Aspartate transaminase'),
+    'ggt': ('GGT', 'Gamma-GT', 'GGTP', 'Gamma-glutamyl transferase', 'Gamma-glutamyltransferase', 'Gamma-glutamyl transpeptidase'),
+    'bilirubin': ('Total bilirubin', 'Bilirubin', 'Bilirubin, total', 'T. Bilirubin', 'TBIL'),
+    'tsh': ('TSH', 'Thyroid stimulating hormone', 'Thyroid-stimulating hormone', 'Thyrotropin'),
+    'ft4': ('Free T4', 'FT4', 'Free thyroxine', 'T4, free', 'Thyroxine, free'),
+}
 
 
 @dataclass
@@ -154,9 +184,10 @@ class Row:
     flag: str
     status: str
     category: str
+    flag_text: str | None = None  # v2 only: the flag as printed ("High", "H*", "Normal", ...)
 
     def to_json(self) -> dict:
-        d = dict(self.__dict__)
+        d = {k: v for k, v in self.__dict__.items() if v is not None}
         d["canonical_value"] = round(d["canonical_value"], 6)
         return d
 
@@ -208,6 +239,10 @@ def _sample_canonical(rnd: random.Random, key: str, rr, abnormal: bool) -> float
 def _range_text(rr, unit: str, dp: int, style: str, decimal_comma: bool) -> str:
     low, high = range_in_unit(rr, unit)
     f = lambda x: _format_number(x, dp, decimal_comma)  # noqa: E731
+    if style == "bracket":  # v2 only: "[4.0-11.0]", "[<=5.6]"
+        if low is None:
+            return f"[<={f(high)}]"
+        return f"[>={f(low)}]" if high is None else f"[{f(low)}-{f(high)}]"
     if low is None:
         return f"< {f(high)}"
     if high is None:
@@ -217,7 +252,10 @@ def _range_text(rr, unit: str, dp: int, style: str, decimal_comma: bool) -> str:
 
 
 def make_rows(rnd: random.Random, age: int, sex: str, system: str,
-              decimal_comma: bool, range_style: str) -> list[Row]:
+              decimal_comma: bool, range_style: str, *,
+              unit_systems: dict = UNIT_SYSTEMS, spellings: dict = UNIT_SPELLINGS,
+              p_spelling: float = P_SPELLING, names: dict = V1_SYNONYMS,
+              bun_systems: tuple[str, ...] = ("conventional",)) -> list[Row]:
     n_panels = rnd.choice((1, 2, 2, 3, 3, 4))
     panels = rnd.sample(list(PANELS), n_panels)
     # At least 5 tests per report: add panels until there are enough.
@@ -233,14 +271,14 @@ def make_rows(rnd: random.Random, age: int, sex: str, system: str,
                 keys = list(PANELS["CBC"][:3])
         for key in keys:
             if key == "urea_or_bun":
-                key = "bun" if system == "conventional" else "urea"
+                key = "bun" if system in bun_systems else "urea"
             rr = select_range(key, age, sex)
             assert rr is not None, key
             if rnd.random() < P_UNIT_MIX:
-                other = rnd.choice([s for s in UNIT_SYSTEMS if s != system])
-                unit = rnd.choice(UNIT_SYSTEMS[other][key])
+                other = rnd.choice([s for s in unit_systems if s != system])
+                unit = rnd.choice(unit_systems[other][key])
             else:
-                opts = UNIT_SYSTEMS[system][key]
+                opts = unit_systems[system][key]
                 unit = opts[0] if rnd.random() < 0.7 else rnd.choice(opts)
             canon_true = _sample_canonical(rnd, key, rr, rnd.random() < P_ABNORMAL)
             disp = units.from_canonical(key, canon_true, unit)
@@ -250,14 +288,14 @@ def make_rows(rnd: random.Random, age: int, sex: str, system: str,
             canonical = units.to_canonical(key, value, unit)
             status = classify(canonical, rr)
             unit_text = unit
-            if unit in UNIT_SPELLINGS and rnd.random() < P_SPELLING:
-                unit_text = rnd.choice(UNIT_SPELLINGS[unit])
+            if unit in spellings and rnd.random() < p_spelling:
+                unit_text = rnd.choice(spellings[unit])
             assert units.resolve_unit(key, unit_text) == units.resolve_unit(key, unit)
             r_dp = dp if dp > 0 or unit in PER_UL else _decimals(key, unit, min(
                 x for x in range_in_unit(rr, unit) if x is not None))
             rows.append(Row(
                 analyte=key,
-                printed_name=rnd.choice(ANALYTES[key].synonyms),
+                printed_name=rnd.choice(names[key]),
                 value_text=_format_number(value, dp, decimal_comma),
                 value=value,
                 unit_text=unit_text,
@@ -485,6 +523,220 @@ def split_ids(n_total: int = N_TOTAL, n_dev: int = N_DEV, seed: int = SEED) -> d
     return {f"rpt_{i:03d}": ("dev" if pos < n_dev else "test") for pos, i in enumerate(order)}
 
 
+# ----------------------------------------------------------------------------- v2 layouts
+#
+# Added for v2, after the v1 evaluation (git tag eval-freeze) showed that real reports print
+# their columns in orders the v1 layouts never produced. These layouts copy the column orders,
+# flag words and unit spellings of public sample reports (eval/external/SOURCES.md):
+#
+#   word_flag          Test | Result | Low/High/Normal | Reference | Unit     (+ method line)
+#   star_flag          Test | Result | H*/L* | Bio. ref. range | Unit
+#   unit_before_range  Test | Result + H/L | Units | [Ref interval] | Accession | Collected
+#   two_line           Test name on its own line; Result, flag word, range, unit below it
+#
+# They use their own seed, ids (syn2_NNN) and output folder (eval/data_v2/), so the v1 reports
+# and their held-out test split are unchanged.
+
+SEED_V2 = 20261207
+N_TOTAL_V2 = 150
+N_DEV_V2 = 50
+DEFAULT_OUT_V2 = HERE / "data_v2"
+EXPECTED_MANIFEST_V2 = HERE / "expected_manifest_v2.json"
+
+LAYOUTS_V2 = ("word_flag", "star_flag", "unit_before_range", "two_line")
+
+_US = {k: ("mg/dL",) for k in ("glucose", "total_cholesterol", "ldl", "hdl", "triglycerides",
+                               "creatinine", "bun", "urea", "bilirubin")}
+UNIT_SYSTEMS_V2: dict[str, dict[str, tuple[str, ...]]] = {
+    # US commercial-lab style: K/mcL, x10E3/uL, mcg/dL.
+    "us_lab": {
+        **_US, "hemoglobin": ("g/dL",), "hematocrit": ("%",), "rbc": ("M/µL", "10^6/µL"),
+        "wbc": ("K/µL", "10^3/µL"), "platelets": ("K/µL", "10^3/µL"), "mcv": ("fL",),
+        "ferritin": ("ng/mL",), "iron": ("µg/dL",), "hba1c": ("%",), "alt": ("U/L", "IU/L"),
+        "ast": ("U/L", "IU/L"), "ggt": ("U/L", "IU/L"), "tsh": ("µIU/mL", "mIU/L"), "ft4": ("ng/dL",),
+    },
+    # South Asian lab style: gm%, mill/cumm, /cumm, lakhs/cumm.
+    "per_cumm": {
+        **_US, "hemoglobin": ("g/dL",), "hematocrit": ("%",), "rbc": ("M/mm3",),
+        "wbc": ("/mm3", "cells/mm3"), "platelets": ("/mm3", "lakh/mm3"), "mcv": ("fL",),
+        "ferritin": ("ng/mL",), "iron": ("µg/dL",), "hba1c": ("%",), "alt": ("U/L", "IU/L"),
+        "ast": ("U/L", "IU/L"), "ggt": ("U/L", "IU/L"), "tsh": ("µIU/mL", "mU/L"), "ft4": ("ng/dL",),
+    },
+    "si": UNIT_SYSTEMS["si"],
+}
+UNIT_SPELLINGS_V2: dict[str, tuple[str, ...]] = {
+    **UNIT_SPELLINGS,
+    "g/dL": ("gm%", "gm/dL", "g/dl"), "M/µL": ("M/mcL", "M/uL"),
+    "10^6/µL": ("x10E6/uL", "10^6/uL"), "K/µL": ("K/mcL", "K/uL", "Thou/uL"),
+    "10^3/µL": ("x10E3/uL", "10^3/uL"), "M/mm3": ("mill/cumm", "Million/cumm", "million/cumm"),
+    "/mm3": ("/cumm", "cumm"), "cells/mm3": ("cells/cumm",), "lakh/mm3": ("Lakhs/cumm", "lakh/cumm"),
+    "µg/dL": ("mcg/dL", "ug/dL"), "µIU/mL": ("uIU/mL", "µIU/mL"),
+}
+P_SPELLING_V2 = 0.6
+
+# Real-world spellings of test names (on top of the v1 names).
+_EXTRA_NAMES_V2: dict[str, tuple[str, ...]] = {
+    "hemoglobin": ("Hemoglobin (Hb)", "Haemoglobin (Hb)"),
+    "hematocrit": ("Packed Cell Volume (PCV)", "Hematocrit (HCT)"),
+    "rbc": ("Total RBC count", "RBC Count"),
+    "wbc": ("Total WBC count", "Total Leucocyte Count", "TLC"),
+    "platelets": ("Platelet Count",),
+    "mcv": ("Mean Corpuscular Volume (MCV)",),
+    "total_cholesterol": ("Cholesterol Total", "Cholesterol, Total"),
+    "bilirubin": ("Bilirubin Total", "Bilirubin, Total"),
+    "alt": ("ALT (SGPT)",), "ast": ("AST (SGOT)",),
+    "tsh": ("TSH, Serum", "TSH 3rd Generation"),
+    "hba1c": ("Glycosylated Hemoglobin, HbA1c", "Hemoglobin A1C"),
+    "creatinine": ("Creatinine, Serum",),
+}
+NAMES_V2 = {k: v + _EXTRA_NAMES_V2.get(k, ()) for k, v in V1_SYNONYMS.items()}
+
+METHODS = ("Calculated", "Spectrophotometry", "Electrical Impedance", "Immunoturbidimetry",
+           "Enzymatic", "CLIA")
+
+
+def _flag_word(r: Row, rr, normal_word: bool) -> str:
+    if r.status == "ok":
+        return "Normal" if normal_word else ""
+    word = "High" if r.status == "high" else "Low"
+    if r.status == "high" and rr.high is not None and r.canonical_value > 2 * rr.high:
+        word = "Very High"
+    return word
+
+
+def _columns(p: Page, header: list[str], cells: list[list[str]]) -> list[float]:
+    gap = p.size * 1.6
+    widths = [max([p.width(h, p.bold)] + [p.width(r[i]) for r in cells]) for i, h in enumerate(header)]
+    xs = [MARGIN]
+    for w in widths[:-1]:
+        xs.append(xs[-1] + w + gap)
+    return xs
+
+
+def _body_v2(layout: str, rows: list[Row], rrs: list, rnd: random.Random):
+    """(header, cells, flag texts) for a v2 layout."""
+    normal_word = rnd.random() < 0.6
+    if layout in ("word_flag", "two_line"):
+        flags = [_flag_word(r, rr, normal_word) for r, rr in zip(rows, rrs)]
+        header = ["Investigation", "Result", "", "Reference Value", "Unit"]
+        cells = [[r.printed_name, r.value_text, f, r.range_text, r.unit_text] for r, f in zip(rows, flags)]
+    elif layout == "star_flag":
+        flags = [{"high": "H*", "low": "L*"}.get(r.status, "") for r in rows]
+        header = ["TEST DESCRIPTION", "RESULT", "FLAG", "BIO. REF. RANGE", "UNIT"]
+        cells = [[r.printed_name, r.value_text, f, r.range_text, r.unit_text] for r, f in zip(rows, flags)]
+    elif layout == "unit_before_range":
+        flags = [{"high": "H", "low": "L"}.get(r.status, "") for r in rows]
+        acc = f"{rnd.randrange(10, 30)}-{rnd.randrange(100, 999)}-{rnd.randrange(100000, 999999)}"
+        day = f"{rnd.randrange(1, 28):02d}-{rnd.choice(('Jan', 'Mar', 'Jun', 'Sep', 'Nov'))}-26"
+        header = ["Procedure", "Result", "Units", "Ref Interval", "Accession", "Collected"]
+        cells = [[r.printed_name, f"{r.value_text} {f}".strip(), r.unit_text, r.range_text, acc, day]
+                 for r, f in zip(rows, flags)]
+    else:
+        raise ValueError(layout)
+    return header, cells, flags
+
+
+def _draw_body_v2(p: Page, rnd: random.Random, layout: str, header, cells) -> None:
+    methods = layout == "word_flag" and rnd.random() < 0.5
+    xs = _columns(p, header, cells)
+    if layout == "two_line":  # values start just after the "Investigation" header
+        start = MARGIN + p.width(header[0], p.bold) + p.size * 1.6
+        xs = [MARGIN] + [x - xs[1] + start for x in xs[1:]]
+    for x, h in zip(xs, header):
+        p.text(x, h, p.bold)
+    p.newline()
+    p.rule(1)
+    for row in cells:
+        if layout == "two_line":
+            p.text(MARGIN, row[0], p.bold)
+            p.newline(0.95)
+            for x, c in zip(xs[1:], row[1:]):
+                p.text(x, c)
+            p.newline(1.15)
+            continue
+        for x, c in zip(xs, row):
+            p.text(x, c)
+        if methods:
+            p.newline(0.8)
+            p.text(MARGIN, rnd.choice(METHODS), p.small)
+        p.newline()
+
+
+def _fits_v2(p_size: int, family: str, layout: str, header, cells) -> bool:
+    font = ImageFont.truetype(str(FONT_DIR / FONTS[family][0]), p_size)
+    bold = ImageFont.truetype(str(FONT_DIR / FONTS[family][1]), p_size)
+    widths = [max([bold.getlength(h)] + [font.getlength(r[i]) for r in cells]) for i, h in enumerate(header)]
+    width = sum(widths) + p_size * 1.6 * (len(widths) - 1) + (p_size * 8 if layout == "two_line" else 0)
+    per_row = {"two_line": 2.2, "word_flag": 1.9}.get(layout, 1.0)
+    height = (len(cells) * per_row + 18) * p_size * 1.85
+    return width < PAGE_W - 2 * MARGIN and height < PAGE_H - 2 * MARGIN
+
+
+def generate_report_v2(index: int, seed: int = SEED_V2) -> tuple[Image.Image, dict, int]:
+    """Build one v2 report. Returns (image, ground truth dict, jpeg quality)."""
+    rseed = seed * 1000 + index
+    rnd = random.Random(rseed)
+    nrng = np.random.default_rng(rseed)
+    rid = f"syn2_{index:03d}"
+
+    sex = rnd.choice(("female", "male"))
+    age = rnd.randint(18, 85)
+    layout = rnd.choice(LAYOUTS_V2)
+    system = rnd.choice(list(UNIT_SYSTEMS_V2))
+    decimal_comma = system == "si" and rnd.random() < 0.3
+    range_style = "bracket" if layout == "unit_before_range" else rnd.choice(("ascii", "dash", "tight"))
+    family = rnd.choice(list(FONTS))
+    rows = make_rows(rnd, age, sex, system, decimal_comma, range_style,
+                     unit_systems=UNIT_SYSTEMS_V2, spellings=UNIT_SPELLINGS_V2,
+                     p_spelling=P_SPELLING_V2, names=NAMES_V2, bun_systems=("us_lab", "per_cumm"))
+    rrs = [select_range(r.analyte, age, sex) for r in rows]
+    header, cells, flags = _body_v2(layout, rows, rrs, rnd)
+    for r, f in zip(rows, flags):
+        r.flag_text = f
+
+    size = rnd.randint(20, 30)
+    while size > 14 and not _fits_v2(size, family, layout, header, cells):
+        size -= 1
+    paper = (rnd.randint(240, 255), rnd.randint(238, 253), rnd.randint(228, 250))
+    gray = rnd.randint(0, 70)
+    ink = (gray, gray, gray + rnd.randint(0, 25))
+
+    page = Page(rnd, family, size, paper, ink)
+    _draw_header(page, rnd, rid, age, sex)
+    _draw_body_v2(page, rnd, layout, header, cells)
+    _draw_footer(page)
+    if page.y > PAGE_H - MARGIN:
+        raise RuntimeError(f"{rid}: content overflows the page")
+
+    img, deg = degrade(page.img, rnd, nrng, paper)
+    truth = {
+        "id": rid,
+        "seed": rseed,
+        "synthetic": True,
+        "generator": "v2",
+        "patient": {"age": age, "sex": sex},
+        "layout": layout,
+        "font": family,
+        "font_size": size,
+        "unit_system": system,
+        "decimal_comma": decimal_comma,
+        "degradation": deg,
+        "rows": [r.to_json() for r in rows],
+    }
+    return img, truth, deg["jpeg_quality"]
+
+
+def split_ids_v2(n_total: int = N_TOTAL_V2, n_dev: int = N_DEV_V2, seed: int = SEED_V2) -> dict[str, str]:
+    order = random.Random(seed).sample(range(n_total), n_total)
+    return {f"syn2_{i:03d}": ("dev" if pos < n_dev else "test") for pos, i in enumerate(order)}
+
+
+GENERATORS = {
+    "v1": (generate_report, split_ids, SEED, N_TOTAL, N_DEV, DEFAULT_OUT, EXPECTED_MANIFEST),
+    "v2": (generate_report_v2, split_ids_v2, SEED_V2, N_TOTAL_V2, N_DEV_V2, DEFAULT_OUT_V2, EXPECTED_MANIFEST_V2),
+}
+
+
 def encode_jpeg(img: Image.Image, quality: int) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=quality, optimize=False, progressive=False)
@@ -493,17 +745,24 @@ def encode_jpeg(img: Image.Image, quality: int) -> bytes:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--seed", type=int, default=SEED)
-    ap.add_argument("--n", type=int, default=N_TOTAL)
-    ap.add_argument("--n-dev", type=int, default=N_DEV)
-    ap.add_argument("--check", action="store_true", help="verify hashes against eval/expected_manifest.json")
+    ap.add_argument("--set", choices=list(GENERATORS), default="v1",
+                    help="v1 layouts (eval/data/) or v2 layouts (eval/data_v2/)")
+    ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--n", type=int, default=None)
+    ap.add_argument("--n-dev", type=int, default=None)
+    ap.add_argument("--check", action="store_true", help="verify hashes against the expected manifest")
     args = ap.parse_args(argv)
+    gen_report, gen_splits, seed, n_total, n_dev, out, expected_manifest = GENERATORS[args.set]
+    args.seed = seed if args.seed is None else args.seed
+    args.n = n_total if args.n is None else args.n
+    args.n_dev = n_dev if args.n_dev is None else args.n_dev
+    args.out = out if args.out is None else args.out
 
-    splits = split_ids(args.n, args.n_dev, args.seed)
+    splits = gen_splits(args.n, args.n_dev, args.seed)
     manifest: dict = {"seed": args.seed, "n_dev": args.n_dev, "n_test": args.n - args.n_dev, "files": {}}
     for i in range(args.n):
-        img, truth, quality = generate_report(i, args.seed)
+        img, truth, quality = gen_report(i, args.seed)
         split = splits[truth["id"]]
         truth["split"] = split
         d = args.out / split
@@ -517,12 +776,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Wrote {args.n} reports ({args.n_dev} dev / {args.n - args.n_dev} test) to {args.out}")
 
     if args.check:
-        expected = json.loads(EXPECTED_MANIFEST.read_text(encoding="utf-8"))
+        expected = json.loads(expected_manifest.read_text(encoding="utf-8"))
         bad = [k for k, v in expected["files"].items() if manifest["files"].get(k) != v]
         if bad or expected["files"].keys() != manifest["files"].keys():
-            print(f"MISMATCH: {len(bad)} files differ from {EXPECTED_MANIFEST.name}", file=sys.stderr)
+            print(f"MISMATCH: {len(bad)} files differ from {expected_manifest.name}", file=sys.stderr)
             return 1
-        print(f"All {len(expected['files'])} files match {EXPECTED_MANIFEST.name}")
+        print(f"All {len(expected['files'])} files match {expected_manifest.name}")
     return 0
 
 

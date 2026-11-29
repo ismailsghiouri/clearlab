@@ -98,3 +98,42 @@ def test_main_writes_files_and_manifest(tmp_path):
     assert len(manifest["files"]) == 8
     assert len(list((tmp_path / "dev").glob("*.jpg"))) == 2
     assert len(list((tmp_path / "test").glob("*.json"))) == 2
+
+
+# --------------------------------------------------------------------------- v2 layouts
+
+@pytest.fixture(scope="module")
+def reports_v2():
+    return {i: gen.generate_report_v2(i) for i in range(8)}
+
+
+def test_v2_generation_is_deterministic_and_separate_from_v1(reports_v2):
+    img, truth, q = gen.generate_report_v2(3)
+    img0, truth0, q0 = reports_v2[3]
+    assert truth == truth0 and gen.encode_jpeg(img, q) == gen.encode_jpeg(img0, q0)
+    assert truth["id"].startswith("syn2_") and gen.SEED_V2 != gen.SEED
+    assert set(gen.split_ids_v2()) .isdisjoint(gen.split_ids())
+
+
+def test_v2_ground_truth_is_self_consistent(reports_v2):
+    from clearlab.parse import Token, match_name
+
+    layouts = set()
+    for _, truth, _ in reports_v2.values():
+        layouts.add(truth["layout"])
+        p = truth["patient"]
+        for r in truth["rows"]:
+            key = r["analyte"]
+            assert match_name([Token(t, 95) for t in r["printed_name"].split()])[0] == key
+            assert _parse(r["value_text"], truth["decimal_comma"]) == pytest.approx(r["value"])
+            assert units.resolve_unit(key, r["unit_text"]) == units.resolve_unit(key, r["unit"])
+            rr = select_range(key, p["age"], p["sex"])
+            assert classify(r["canonical_value"], rr) == r["status"]
+            assert r["flag"] == {"low": "L", "high": "H", "ok": ""}[r["status"]]
+            assert r["flag_text"] in ("", "Normal", "High", "Low", "Very High", "H*", "L*", "H", "L")
+    assert layouts <= set(gen.LAYOUTS_V2)
+
+
+def test_v1_reports_have_no_v2_fields(reports):
+    for _, truth, _ in reports.values():
+        assert all("flag_text" not in r for r in truth["rows"])

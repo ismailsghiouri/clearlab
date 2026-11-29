@@ -114,3 +114,72 @@ def test_mixed_decimal_marks_are_not_guessed():
     rows = parse_words(words("Glucose 5.2 mmol/L 3.9-5.5", "ALT 3.1 U/L 1.0-4.0", "HGB 13,2 g/dL 12-16"))
     hgb = next(r for r in rows if r.analyte == "hemoglobin")
     assert hgb.value is None and "value not readable" in hgb.issues
+
+
+# --------------------------------------------------------------------------- v2: column orders
+
+@pytest.mark.parametrize("line, value, unit, flag, rng", [
+    # value | flag word | range | unit (Drlogy-style)
+    ("Hemoglobin (Hb) 11.50 Low 13.00 - 17.00 g/dL", 11.5, "g/dL", "L", (13.0, 17.0)),
+    ("Total RBC count 6.50 High 4.50 - 5.50 mill/cumm", 6.5, "M/mm3", "H", (4.5, 5.5)),
+    ("Cholesterol Total 250.00 High < 200.00 mg/dL", 250.0, "mg/dL", "H", (None, 200.0)),
+    # value | flag | range | unit (Flabs-style)
+    ("Hct 80 H* 40-50 %", 80.0, "%", "H", (40.0, 50.0)),
+    ("Haemoglobin 15 11.5 - 18.0 gm%", 15.0, "g/dL", "", (11.5, 18.0)),
+    # value + flag | unit | [range] (ARUP-style), with accession and date columns after it
+    ("Hemoglobin A1C 5.7 H % [<=5.6] 18-066-900019 07-Mar-18", 5.7, "%", "H", (None, 5.6)),
+    ("WBC 7.2 K/mcL 4.0 to 11.0", 7.2, "K/µL", "", (4.0, 11.0)),
+    ("Platelets 250 x10E3/uL 150-450", 250.0, "10^3/µL", "", (150.0, 450.0)),
+    # range before the value
+    ("Glucose 70 - 99 84 mg/dL", 84.0, "mg/dL", "", (70.0, 99.0)),
+])
+def test_column_orders(line, value, unit, flag, rng):
+    rows = parse_words(words(line))
+    assert len(rows) == 1
+    r = rows[0]
+    assert (r.value, r.unit, r.flag, (r.range_low, r.range_high)) == (value, unit, flag, rng)
+
+
+def test_normal_flag_word_and_glued_qualifier():
+    rows = {r.analyte: r for r in parse_words(words(
+        "HDL Cholesterol 50.00 Normal > 40.00 mg/dL",
+        "LDL Cholesterol 200.00 VeryHigh < 100.00 mg/dL",
+    ))}
+    assert rows["hdl"].flag_normal and rows["hdl"].flag == "" and rows["hdl"].unit == "mg/dL"
+    assert rows["ldl"].flag == "H"
+
+
+def test_garbled_flag_word_is_not_a_unit():
+    r = parse_words(words("Haemoglobin (Hb) 157 Nomal 140-180 g/l"))[0]
+    assert r.unit == "g/L" and r.flag == "" and not r.flag_normal
+
+
+def test_name_wrapped_onto_its_own_line():
+    rows = parse_words(words("HDL Cholesterol", "50.00 > 40.00 mg/dL", "Triglycerides 100.00 < 150.00 mg/dL"))
+    assert {r.analyte: r.value for r in rows} == {"hdl": 50.0, "triglycerides": 100.0}
+
+
+@pytest.mark.parametrize("text, key", [
+    ("Cholesterol Total", "total_cholesterol"), ("Bilirubin Total", "bilirubin"),
+    ("AST (SGOT)", "ast"), ("TSH, SERUM", "tsh"), ("TSH 3rd Generation", "tsh"),
+    ("Packed Cell Volume (PCV)", "hematocrit"), ("HbAlc", "hba1c"), ("Total WBC count", "wbc"),
+])
+def test_real_world_names(text, key):
+    assert match_name([Token(t, 95) for t in text.split()])[0] == key
+
+
+@pytest.mark.parametrize("text", ["Non-HDL Cholesterol", "Bilirubin Direct", "AST:ALT Ratio",
+                                  "VLDL Cholesterol", "Mean corpuscular hemoglobin"])
+def test_related_but_different_tests_do_not_match(text):
+    assert match_name([Token(t, 95) for t in text.split()])[0] is None
+
+
+def test_dropping_a_low_confidence_word_never_silently_changes_the_test():
+    # "A1Cc" barely read: "Hemoglobin" alone would be a different test, so the name is unclear.
+    key, score, _ = match_name([Token("Hemoglobin", 96), Token("A1Cc", 19)])
+    assert key == "hba1c" and score < 84
+
+
+def test_power_of_ten_unit_is_not_split_into_a_number():
+    r = parse_words(words("RBC 3.0 10%12/L 4.2-5.9"))[0]
+    assert r.value == 3.0 and r.unit_text == "10%12/L"

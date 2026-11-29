@@ -27,6 +27,7 @@ FLAGS = {"H": "H", "HH": "H", "HI": "H", "HIGH": "H", "L": "L", "LL": "L", "LO":
          "NORMAL": "N", "WNL": "N"}
 # Words that only qualify a flag ("Very High", "Borderline"): never a unit, never a flag alone.
 FLAG_QUALIFIERS = {"VERY", "BORDERLINE", "CRITICAL", "CRIT", "ABNORMAL", "ABN", "SLIGHTLY", "MILDLY"}
+_FLAG_WORDS = ["NORMAL", "HIGH", "LOW", "BORDERLINE", "ABNORMAL"]
 
 # Name words that make a different test than the closest supported name: never fuzzy-match
 # "Non-HDL cholesterol" to HDL, "Bilirubin direct" to total bilirubin, MCH to MCV.
@@ -276,6 +277,8 @@ def _name_variants(text: str) -> list[str]:
         out.append(normalize_name(inner[0]))  # "AST (SGOT)": either name, they agree or not
     for base in (no_paren, no_paren.split(",")[0]):
         out.append(" ".join(_NAME_QUALIFIERS.sub(" ", normalize_name(base)).split()))
+    # "1" read as l or I in "HbA1c" / "A1C": "HbAlc", "AIC".
+    out += [re.sub(r"(?<=a)[il](?=c\b)", "1", v) for v in [normalize_name(text), *out]]
     return [v for v in dict.fromkeys(out) if v]
 
 
@@ -300,6 +303,7 @@ _UNIT_FIXES = (
     lambda s: s[:-1] + "/" + s[-1] if re.fullmatch(r"[A-Za-zµμ]+[Ll]", s) else s,  # "UL" -> "U/L"
     lambda s: s.replace("|", "l"),
     lambda s: re.sub(r"(?<=[mnpµu])e/", "g/", s),  # "me/L" -> "mg/L" (g read as e)
+    lambda s: re.sub(r"^meg/", "mcg/", s),  # "meg/dL" -> "mcg/dL" (c read as e)
     # The micro sign read as p, y, j or u: "pmol/L", "10^3/pL", "pIU/mL" -> µ. Tried last, so a
     # unit valid as printed (pmol/L for free T4) is never changed.
     lambda s: re.sub(r"(^|/)(?:pu|yu|p|y|j|u)(?=[A-Za-z])", r"\1µ", s),
@@ -419,6 +423,9 @@ def _flag_of(t: Token) -> str | None:
     for q in FLAG_QUALIFIERS:  # glued: "VeryHigh"
         if s.startswith(q) and len(s) > len(q) + 1 and s[len(q):] in FLAGS:
             return FLAGS[s[len(q):]]
+    # A garbled flag word ("Nomal", "Hign"): not a unit, but too uncertain to use as a flag.
+    if len(s) >= 4 and s.isalpha() and process.extractOne(s, _FLAG_WORDS, scorer=fuzz.ratio, score_cutoff=75):
+        return ""
     return None
 
 

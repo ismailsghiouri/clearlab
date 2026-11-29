@@ -7,9 +7,12 @@ checks it against the SHA-256 recorded in the label (when present), and renders 
 200 dpi (the same resolution the app uses for PDFs) to eval/external/reports/ext_NN.local.png,
 which .gitignore keeps out of git.
 
+The same script serves the fresh external-test set (eval/external_test/, --set test).
+
 Usage (from the repo root):
-    python -m eval.external.fetch            # download and rasterize all
-    python -m eval.external.fetch --record   # also store each PDF's SHA-256 in its label
+    python -m eval.external.fetch              # external-dev: download and rasterize all
+    python -m eval.external.fetch --set test   # external-test (eval/external_test/)
+    python -m eval.external.fetch --record     # also store each PDF's SHA-256 in its label
 """
 
 from __future__ import annotations
@@ -24,8 +27,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 
 HERE = Path(__file__).resolve().parent
-LABELS = HERE / "labels"
-REPORTS = HERE / "reports"
+SETS = {"dev": HERE, "test": HERE.parent / "external_test"}
 DPI = 200
 USER_AGENT = "Mozilla/5.0 (compatible; ClearLab-eval/1.0)"
 
@@ -47,10 +49,12 @@ def rasterize_first_page(pdf_bytes: bytes, out: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--record", action="store_true", help="store each PDF's SHA-256 in its label")
+    ap.add_argument("--set", choices=list(SETS), default="dev", help="external-dev or external-test")
     args = ap.parse_args(argv)
-    REPORTS.mkdir(exist_ok=True)
+    labels, reports = SETS[args.set] / "labels", SETS[args.set] / "reports"
+    reports.mkdir(exist_ok=True)
     failed = 0
-    for label_path in sorted(LABELS.glob("ext_*.json")):
+    for label_path in sorted(labels.glob("*.json")):
         label = json.loads(label_path.read_text(encoding="utf-8"))
         rid, url = label["id"], label["source_url"]
         try:
@@ -69,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
             label_path.write_text(json.dumps(label, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         elif label.get("sha256") and label["sha256"] != digest:
             print(f"{rid}: WARNING the source file changed since it was labelled", file=sys.stderr)
-        rasterize_first_page(data, REPORTS / f"{rid}.local.png")
+        rasterize_first_page(data, reports / f"{rid}.local.png")
         print(f"{rid}: ok ({label['publisher']}, {label['title']})")
     return 1 if failed else 0
 

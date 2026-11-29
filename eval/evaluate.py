@@ -1,13 +1,24 @@
 """Evaluate the reading pipeline on the synthetic reports.
 
-Usage (from the repo root, after `python -m eval.generate --check`):
-    python -m eval.evaluate                          # dev split, all configurations
-    python -m eval.evaluate --config full            # dev split, one configuration
-    python -m eval.evaluate --split test --final     # held-out test split (final run only)
-    python -m eval.evaluate --split external         # public sample reports (eval/external/)
+Usage (from the repo root, after `python -m eval.generate --check` and
+`python -m eval.generate --set v2 --check`):
+    python -m eval.evaluate                               # dev split, all configurations
+    python -m eval.evaluate --split dev2 --config full    # v2-layout dev split, one configuration
+    python -m eval.evaluate --split external-dev          # public samples seen during development
+    python -m eval.evaluate --split test --final          # held-out splits (final run only):
+    python -m eval.evaluate --split test2 --final         #   test, test2, external-test
+    python -m eval.evaluate --split external-test --final
 
-The test split is held out: it must not be used while developing or tuning, so it only
-runs with --final. Results are written to eval/results/<split>.json.
+Splits:
+    dev, test               v1 synthetic layouts (eval/data/)
+    dev2, test2             v2 synthetic layouts (eval/data_v2/)
+    external-dev            14 public sample reports (eval/external/), used for v2 development
+    external-test           fresh public sample reports (eval/external_test/), never used for
+                            development; ground truth written before the pipeline ran on them
+
+Held-out splits must not be used while developing or tuning, so they only run with --final.
+Results are written to eval/results/v2/<split>.json and merged into eval/results_v2.json.
+The v1 results (eval/results/*.json, eval/results.json) are kept as frozen at eval-freeze.
 
 Metrics (one predicted row per analyte, matched to ground truth by analyte):
     name / value / unit accuracy  share of ground-truth rows whose field was read correctly
@@ -34,7 +45,14 @@ from clearlab.pipeline import CHECK, DEFAULT_OPTIONS, Options, analyze
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
-RESULTS = HERE / "results"
+RESULTS = HERE / "results" / "v2"
+SPLIT_DIRS = {
+    "dev": DATA / "dev", "test": DATA / "test",
+    "dev2": HERE / "data_v2" / "dev", "test2": HERE / "data_v2" / "test",
+    "external-dev": HERE / "external" / "reports",
+    "external-test": HERE / "external_test" / "reports",
+}
+HELD_OUT = ("test", "test2", "external-test")
 
 CONFIGS: dict[str, Options] = {
     # Full pipeline.
@@ -139,19 +157,16 @@ def _run_one(args: tuple[str, str]) -> tuple[str, dict, list[dict]]:
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".pdf")
 
 
-EXTERNAL_LABELS = HERE / "external" / "labels"
-
-
 def truth_path(image: Path) -> Path:
-    """Ground truth next to the image, or (external set) in eval/external/labels/<id>.json."""
+    """Ground truth next to the image, or (external sets) in <set>/labels/<id>.json."""
     local = image.with_suffix(".json")
     if local.exists():
         return local
-    return EXTERNAL_LABELS / (image.name.split(".")[0] + ".json")
+    return image.parent.parent / "labels" / (image.name.split(".")[0] + ".json")
 
 
 def split_dir(split: str) -> Path:
-    return HERE / "external" / "reports" if split == "external" else DATA / split
+    return SPLIT_DIRS[split]
 
 
 def evaluate(split: str, config: str, workers: int | None = None) -> tuple[dict, dict]:
@@ -159,8 +174,11 @@ def evaluate(split: str, config: str, workers: int | None = None) -> tuple[dict,
     images = sorted(p for p in folder.glob("*") if p.suffix.lower() in IMAGE_SUFFIXES
                     and truth_path(p).exists())
     if not images:
-        hint = ("run: python -m eval.external.fetch" if split == "external"
-                else "run: python -m eval.generate --check")
+        hint = {"external-dev": "run: python -m eval.external.fetch",
+                "external-test": "run: python -m eval.external.fetch --set test",
+                "dev2": "run: python -m eval.generate --set v2 --check",
+                "test2": "run: python -m eval.generate --set v2 --check"}.get(
+                    split, "run: python -m eval.generate --check")
         raise SystemExit(f"No labelled images in {folder} ({hint})")
     with ProcessPoolExecutor(max_workers=workers) as ex:
         out = list(ex.map(_run_one, [(str(p), config) for p in images]))
@@ -196,7 +214,7 @@ def markdown_table(summaries: dict[str, dict]) -> str:
 
 
 def write_combined() -> Path:
-    """Merge every eval/results/<split>.json into eval/results.json, with run metadata."""
+    """Merge every eval/results/v2/<split>.json into eval/results_v2.json, with run metadata."""
     import subprocess
 
     import pytesseract
@@ -214,25 +232,25 @@ def write_combined() -> Path:
         "tesseract_version": str(pytesseract.get_tesseract_version()),
         "splits": {},
     }
-    for split in ("dev", "test", "external"):
+    for split in SPLIT_DIRS:
         f = RESULTS / f"{split}.json"
         if f.exists():
             combined["splits"][split] = json.loads(f.read_text(encoding="utf-8"))["summary"]
-    out = HERE / "results.json"
+    out = HERE / "results_v2.json"
     out.write_text(json.dumps(combined, indent=2) + "\n", encoding="utf-8")
     return out
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--split", choices=("dev", "test", "external"), default="dev")
+    ap.add_argument("--split", choices=list(SPLIT_DIRS), default="dev")
     ap.add_argument("--config", choices=list(CONFIGS), action="append",
                     help="configuration(s) to run (default: all)")
     ap.add_argument("--final", action="store_true", help="required to run on the held-out test split")
     ap.add_argument("--workers", type=int, default=None)
     args = ap.parse_args(argv)
-    if args.split == "test" and not args.final:
-        print("The test split is held out. Run it only once, for the final numbers, with --final.",
+    if args.split in HELD_OUT and not args.final:
+        print(f"The {args.split} split is held out. Run it only once, for the final numbers, with --final.",
               file=sys.stderr)
         return 2
 
@@ -241,7 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     for cfg in configs:
         summaries[cfg], details[cfg] = evaluate(args.split, cfg, args.workers)
         print(f"{cfg}: {json.dumps(summaries[cfg])}", flush=True)
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     out = RESULTS / f"{args.split}.json"
     out.write_text(json.dumps({"split": args.split, "summary": summaries}, indent=2) + "\n", encoding="utf-8")
     (RESULTS / f"{args.split}_details.json").write_text(

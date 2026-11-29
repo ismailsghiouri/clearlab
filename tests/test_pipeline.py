@@ -87,6 +87,33 @@ def test_decimal_shift_guard():
     assert r["status"] == "high"
 
 
+def test_decimal_shift_guard_skipped_when_the_lab_confirms_the_value():
+    alt = dict(analyte="alt", printed_name="ALT", unit="U/L", unit_text="U/L")
+    # ALT 206 without flag or printed range: could be 20.6 with a lost decimal point.
+    r = evaluate_row(row(value=206.0, value_text="206", **alt), 40, "male")
+    assert r["status"] == "check"
+    # The lab printed an H flag on the same side: the value is confirmed.
+    r = evaluate_row(row(value=206.0, value_text="206", flag="H", **alt), 40, "male")
+    assert r["status"] == "high"
+    # The lab's printed range "10 - 40" uses no decimals either: "206" fits its format.
+    printed = dict(range_low=10.0, range_high=40.0, range_text="10 - 40", range_conf=95.0)
+    r = evaluate_row(row(value=206.0, value_text="206", **alt, **printed), 40, "male")
+    assert r["status"] == "high" and r["range_source"] == pipeline.LAB_SOURCE
+    # "79" next to "4.0 - 11.0": the range prints a decimal the value lacks, so still Check.
+    wbc = dict(analyte="wbc", printed_name="WBC", unit="10^3/µL", unit_text="10^3/µL",
+               range_low=4.0, range_high=11.0, range_text="4.0 - 11.0", range_conf=95.0)
+    r = evaluate_row(row(value=79.0, value_text="79", **wbc), 40, "male")
+    assert "possible misplaced decimal point" in r["check_reasons"]
+
+
+def test_explicit_normal_flag_disagreeing_with_range_is_check():
+    # A report template prints "Normal" next to a platelet count below its own range.
+    plt = dict(analyte="platelets", printed_name="Platelet Count", unit="/mm3", unit_text="cumm",
+               range_low=150000.0, range_high=410000.0, range_text="150000 - 410000", range_conf=95.0)
+    r = evaluate_row(row(value=20000.0, value_text="20000", flag_normal=True, **plt), 21, "female")
+    assert r["status"] == "check" and r["check_reasons"] == ["lab flag disagrees"]
+
+
 def test_no_check_gating_option():
     r = evaluate_row(row(value_conf=20.0), 34, "female", pipeline.Options(check_gating=False))
     assert r["status"] == "low"

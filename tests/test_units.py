@@ -111,3 +111,14 @@ def test_normalize_unit():
     assert normalize_unit("x10^3/µL") == "10^3/ul"
     assert normalize_unit("thou/uL") == "k/ul"
     assert normalize_unit("cells/cumm") == "cells/mm3"
+
+
+@pytest.mark.parametrize("key, value, printed, expected", [
+    ("hemoglobin", 15, "gm%", 15.0), ("hemoglobin", 15, "gm/dL", 15.0),
+    ("rbc", 5.2, "mill/cumm", 5.2), ("rbc", 5.5, "Million/cumm", 5.5), ("rbc", 4.6, "M/mcL", 4.6),
+    ("wbc", 9000, "cumm", 9.0), ("wbc", 5000, "/cumm", 5.0), ("wbc", 7.2, "K/mcL", 7.2),
+    ("wbc", 7.2, "x10E3/uL", 7.2), ("platelets", 2.5, "Lakhs/cumm", 250.0),
+    ("iron", 110, "mcg/dL", 110.0), ("glucose", 90, "mg%", 90.0),
+])
+def test_v2_unit_spellings(key, value, printed, expected):
+    assert to_canonical(key, value, printed) == pytest.approx(expected)
