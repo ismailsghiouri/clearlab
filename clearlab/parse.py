@@ -7,6 +7,7 @@ the pipeline can mark it "Check".
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -97,6 +98,7 @@ class ParsedRow:
     unit_exact: bool = False  # False when the unit was matched only approximately
     flag: str = ""  # "H", "L" or ""
     flag_normal: bool = False  # the lab printed an explicit "Normal" for this row
+    flag_from_alternatives: bool = False  # (v2.1) flag recovered from the OCR's second choices
     range_low: float | None = None
     range_high: float | None = None
     range_high_exclusive: bool = False
@@ -501,6 +503,27 @@ def _flag_of(t: Token) -> str | None:
     return None
 
 
+# OCR-tolerant flags (v2.1): an italic, tilted or blurred flag is often read as another short
+# token ("H*" as "He", "H" as "i"). Tesseract's LSTM still offers the flag's characters as
+# alternatives; a candidate at or above this confidence (0-100) is considered. Tuned on dev21.
+FLAG_ALT_MIN = 40.0
+_FLAG_ALT_MAX_LEN = 3
+
+
+def flag_from_alternatives(t: Token) -> str | None:
+    """"H" or "L" when the token's strong per-character alternatives spell a flag in exactly one
+    direction; None otherwise (no alternatives, ambiguous, or never a flag)."""
+    if not t.chars or len(t.chars) > _FLAG_ALT_MAX_LEN or any(c.text.isdigit() for c in t.chars):
+        return None
+    options = [{c.text} | {a for a, conf in c.alternatives if conf >= FLAG_ALT_MIN} for c in t.chars]
+    found = set()
+    for combo in itertools.product(*options):
+        f = FLAGS.get("".join(combo).upper())
+        if f in ("H", "L"):
+            found.add(f)
+    return found.pop() if len(found) == 1 else None
+
+
 def _find_ranges(rest: Sequence[Token], decimal_comma: bool) -> list[tuple[int, int, tuple]]:
     """Token spans [i, j) that parse as a printed range, left to right, never overlapping."""
     spans = []
@@ -641,6 +664,14 @@ def parse_line(tokens: Sequence[Token], decimal_comma: bool) -> ParsedRow | None
             row.flag = f
         elif f == "N":
             row.flag_normal = True
+    # A flag misread as another short token: only right after the value, only when no flag was
+    # read, and never a token that is (part of) a unit for this test.
+    if not row.flag and vi + 1 < len(rest) and kinds[vi + 1] == "":
+        t = rest[vi + 1]
+        f = flag_from_alternatives(t)
+        if f and exact_unit(key, t.text) is None:
+            kinds[vi + 1] = "flag"
+            row.flag, row.flag_from_alternatives = f, True
 
     unit_toks, row.unit, row.unit_exact = _choose_unit(key, _unit_runs(rest, kinds))
     if unit_toks:

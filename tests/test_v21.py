@@ -1,5 +1,7 @@
 """v2.1 additions: electrolytes, minerals, vitamins, CRP / hs-CRP and sex hormones."""
 
+from dataclasses import replace
+
 import pytest
 
 from clearlab import units
@@ -230,3 +232,38 @@ def test_25_oh_read_with_a_zero_is_not_a_flag(line):
     assert len(rows) == 1
     r = rows[0]
     assert (r.analyte, r.value, r.unit, r.flag) == ("vitamin_d", float(line.split()[3]), "ng/mL", "")
+
+
+def _word_with_chars(ws, text, alts):
+    """Give the word ``text`` in ``ws`` per-character confidences and LSTM alternatives."""
+    from dataclasses import replace as _replace
+    return [_replace(w, chars=_chars(text, [90] * len(text), alts)) if w.text == text else w for w in ws]
+
+
+def test_blurred_flag_read_as_another_letter_is_recovered():
+    ws = _word_with_chars(words("CRP 19.3 i mg/L 0.0-8.0"), "i",
+                          {0: (("i", 71.0), ("I", 46.0), ("H", 46.0), ("l", 20.0))})
+    r = parse_words(ws)[0]
+    assert (r.value, r.unit, r.flag, r.flag_from_alternatives) == (19.3, "mg/L", "H", True)
+
+
+def test_star_flag_read_as_letters_is_recovered():
+    ws = _word_with_chars(words("Potassium 5.2 He 3.5 - 5.0 mmol/L"), "He",
+                          {0: (("H", 93.0), ("K", 18.0)), 1: (("e", 82.0), ("s", 77.0), ("*", 74.0))})
+    assert parse_words(ws)[0].flag == "H"
+
+
+def test_ambiguous_alternatives_give_no_flag():
+    ws = _word_with_chars(words("CRP 19.3 i mg/L 0.0-8.0"), "i",
+                          {0: (("i", 71.0), ("H", 46.0), ("l", 45.0))})
+    assert parse_words(ws)[0].flag == ""
+
+
+def test_recovered_flag_does_not_rule_out_a_lost_decimal_point():
+    # "7.9" read as "79" with a High flag recovered from alternatives: still Check.
+    r = row(analyte="wbc", printed_name="WBC", value=79.0, value_text="79", unit="10^3/µL",
+            unit_text="10^3/µL", flag="H", flag_from_alternatives=True)
+    out = evaluate_row(r, 40, "male")
+    assert out["status"] == CHECK and "possible misplaced decimal point" in out["check_reasons"]
+    # The same flag read directly confirms the value.
+    assert evaluate_row(replace(r, flag_from_alternatives=False), 40, "male")["status"] == "high"

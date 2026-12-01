@@ -177,14 +177,15 @@ def _printed_decimals(text: str) -> int:
 def decimal_shift_ruled_out(row: ParsedRow, value: float, rr: ReferenceRange, source: str | None) -> bool:
     """Whether the lab's own printing confirms a far-out value, so no decimal point was lost.
 
-    * the lab printed an H (or L) flag on the same side as the value; or
+    * the lab printed an H (or L) flag on the same side as the value (read directly, not
+      recovered from OCR alternatives); or
     * the lab's printed range was read confidently (and is the range used), and the value's
       printed decimals fit it: far above the range, at least as many decimals as the range
       ("206" next to "10 - 40" is consistent, while "79" next to "4.0 - 11.0" suggests "7.9"
       lost its decimal point); far below, no more decimals than the range.
     """
     far_high = rr.high is not None and value > rr.high
-    if row.flag == ("H" if far_high else "L"):
+    if row.flag == ("H" if far_high else "L") and not row.flag_from_alternatives:
         return True
     if source == LAB_SOURCE and row.range_text:
         range_dp = max(_printed_decimals(x) for x in re.findall(r"\d+(?:[.,]\d+)?", row.range_text))

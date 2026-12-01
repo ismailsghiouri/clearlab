@@ -9,18 +9,18 @@
       "unit_accuracy": 0.7886,
       "row_accuracy_all_fields": 0.7553,
       "abnormal_rows": 94,
-      "abnormal_sensitivity": 0.7447,
+      "abnormal_sensitivity": 0.7553,
       "abnormal_flagged": 0.9255,
       "false_reassurance_rate": 0.0,
       "normal_specificity": 0.7231,
       "error_rows": 63,
       "spurious_rows": 0,
       "errors_caught_by_check": 1.0,
-      "check_rate_on_correct_rows": 0.3333,
+      "check_rate_on_correct_rows": 0.3302,
       "required_check_rows": 132,
       "required_check_honored": 0.8712,
       "optional_correct_rows": 228,
-      "needless_check_rate": 0.0702,
+      "needless_check_rate": 0.0658,
       "ci95": {
         "name_accuracy": [
           0.8732,
@@ -39,8 +39,8 @@
           0.794
         ],
         "abnormal_sensitivity": [
-          0.6481,
-          0.822
+          0.6595,
+          0.8311
         ],
         "abnormal_flagged": [
           0.8542,
@@ -59,16 +59,16 @@
           1.0
         ],
         "check_rate_on_correct_rows": [
-          0.2838,
-          0.3869
+          0.2808,
+          0.3836
         ],
         "required_check_honored": [
           0.8034,
           0.918
         ],
         "needless_check_rate": [
-          0.0437,
-          0.1109
+          0.0403,
+          0.1057
         ]
       }
     }
