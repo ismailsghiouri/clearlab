@@ -10,6 +10,9 @@ All comparisons are done here in code.
 
 A row is marked "check" (never guessed) when:
   * OCR confidence is low for the name, value or unit;
+  * (v2.1) one digit of the value is weak: its own confidence is low, or Tesseract's LSTM
+    found another digit (or a decimal separator) almost as likely, even when the word as a
+    whole was read with high confidence (e.g. "11.6" read as "21.6");
   * the value is unreadable, had to be repaired, or is physiologically implausible;
   * the unit is missing or unknown for that test;
   * no reference range applies (ranges are adult-only);
@@ -45,6 +48,12 @@ VALUE_CONF_MIN = 50.0
 UNIT_CONF_MIN = 30.0
 RANGE_CONF_MIN = 60.0
 NAME_SCORE_MIN = 84.0
+# Per-character confidence of the value's digits (v2.1), tuned on the dev splits only: a digit
+# below CHAR_CONF_MIN, or a different digit / decimal separator offered by the LSTM at
+# CHAR_ALT_MAX or above, makes the value uncertain.
+CHAR_CONF_MIN = 92.0
+CHAR_ALT_MAX = 80.0
+_NUMERIC_CHARS = frozenset("0123456789.,")
 
 # Wide sanity limits in canonical units. These are NOT reference ranges: they bound what a
 # printed human result can plausibly be, to catch OCR errors such as a lost decimal point.
@@ -204,6 +213,18 @@ def _bar_limits(rr: ReferenceRange, unit: str) -> tuple[float, float]:
 UNIT_DOUBTS = ("unit read approximately", "unit read with low confidence")
 
 
+def weak_digit(row: ParsedRow) -> bool:
+    """Whether a digit of the value is uncertain at character level (False when not known)."""
+    for c in row.value_chars:
+        if c.text not in _NUMERIC_CHARS:
+            continue
+        if c.text.isdigit() and c.conf < CHAR_CONF_MIN:
+            return True
+        if any(a != c.text and a in _NUMERIC_CHARS and conf >= CHAR_ALT_MAX for a, conf in c.alternatives):
+            return True
+    return False
+
+
 def reading_issues(row: ParsedRow) -> list[str]:
     """Reasons the OCR reading of this row is uncertain (empty if it is solid)."""
     issues = list(row.issues)
@@ -211,6 +232,8 @@ def reading_issues(row: ParsedRow) -> list[str]:
         issues.append("test name unclear")
     if row.value is not None and row.value_conf < VALUE_CONF_MIN:
         issues.append("value read with low confidence")
+    elif row.value is not None and weak_digit(row):
+        issues.append("a digit of the value is uncertain")
     if not row.unit_text:
         issues.append("unit missing")
     elif row.unit is None:

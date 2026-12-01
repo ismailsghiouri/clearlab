@@ -5,6 +5,7 @@ import pytest
 from clearlab import units
 from clearlab.analytes import CONTEXT_DEPENDENT
 from clearlab.explain import context_note
+from clearlab.ocr import Char
 from clearlab.parse import ParsedRow, parse_words
 from clearlab.pipeline import CHECK, Options, evaluate_row, questions_for
 from tests.test_explain import FORBIDDEN
@@ -169,3 +170,33 @@ def test_questions_for_context_checks():
     assert any("FSH" in q and "range" in q for q in qs)
     assert any("high-sensitivity" in q for q in qs)
     assert not any("could not read clearly" in q for q in qs)
+
+
+def _chars(text, confs, alts=None):
+    alts = alts or {}
+    return tuple(Char(t, c, alts.get(i, ())) for i, (t, c) in enumerate(zip(text, confs)))
+
+
+def test_confident_digits_keep_a_status():
+    r = row(value=139.0, value_text="139", value_conf=96.0, value_chars=_chars("139", [99, 98, 99]))
+    assert r.value_chars and evaluate_row(r, 40, "male")["status"] == "ok"
+
+
+def test_one_weak_digit_is_check_even_with_high_word_confidence():
+    # "11.6" read as "21.6": the word is confident, the first digit is not.
+    r = row(analyte="wbc", printed_name="WBC", value=21.6, value_text="21.6", value_conf=91.0,
+            unit="10^3/µL", unit_text="10^3/µL", value_chars=_chars("21.6", [71, 99, 99, 99]))
+    out = evaluate_row(r, 34, "female")
+    assert out["status"] == CHECK and "a digit of the value is uncertain" in out["check_reasons"]
+
+
+def test_strong_alternative_digit_is_check():
+    r = row(value=139.0, value_text="139", value_conf=96.0,
+            value_chars=_chars("139", [99, 97, 99], {1: (("3", 93.0), ("8", 85.0))}))
+    assert evaluate_row(r, 40, "male")["status"] == CHECK
+
+
+def test_alternative_letter_does_not_cause_check():
+    r = row(value=139.0, value_text="139", value_conf=96.0,
+            value_chars=_chars("139", [99, 97, 99], {0: (("1", 93.0), ("l", 88.0))}))
+    assert evaluate_row(r, 40, "male")["status"] == "ok"
