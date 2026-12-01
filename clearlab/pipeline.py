@@ -20,6 +20,8 @@ A row is marked "check" (never guessed) when:
     fall within or near it with the decimal point moved one place;
   * the lab's printed H/L flag (or its absence, on a report that prints flags) disagrees with
     the computed status;
+  * (v2.1) the value equals a limit of the lab's printed range and the report prints no flags
+    that settle it: both numbers are rounded, so the true value may lie on either side;
   * (v2.1) the test is a sex hormone (estradiol, LH, FSH, progesterone, prolactin), whose range
     depends on the menstrual cycle phase, pregnancy or menopause: always Check, never compared;
   * (v2.1) a CRP whose printed name does not say high-sensitivity and whose printed range does
@@ -191,6 +193,13 @@ def decimal_shift_ruled_out(row: ParsedRow, value: float, rr: ReferenceRange, so
     return False
 
 
+def at_printed_limit(row: ParsedRow) -> bool:
+    """Whether the printed value is exactly an inclusive limit of the printed range."""
+    if row.value is None:
+        return False
+    return row.value == row.range_low or (row.value == row.range_high and not row.range_high_exclusive)
+
+
 def _range_text(rr: ReferenceRange, unit: str) -> str:
     low, high = range_in_unit(rr, unit)
     if low is None:
@@ -296,6 +305,9 @@ def evaluate_row(row: ParsedRow, age: float | None, sex: str | None,
     reasons = list(issues)
     if cited is None:
         reasons.append("no reference range for this age")
+    if (computed == OK and source == LAB_SOURCE and not (row.flag or row.flag_normal or flag_column)
+            and at_printed_limit(row)):
+        reasons.append("value equals a limit of the printed range")
     if computed is not None and (row.flag or row.flag_normal or flag_column):
         expected = {"H": HIGH, "L": LOW}.get(row.flag, OK)
         if computed != expected:

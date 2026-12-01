@@ -200,3 +200,24 @@ def test_alternative_letter_does_not_cause_check():
     r = row(value=139.0, value_text="139", value_conf=96.0,
             value_chars=_chars("139", [99, 97, 99], {0: (("1", 93.0), ("l", 88.0))}))
     assert evaluate_row(r, 40, "male")["status"] == "ok"
+
+
+def _printed(value, low, high, **kw):
+    return row(value=float(value), value_text=str(value), range_low=low, range_high=high,
+               range_text=f"{low} - {high}", range_conf=95.0, **kw)
+
+
+def test_value_on_printed_limit_without_flags_is_check():
+    # HbA1c 3.98 % prints as 20 mmol/mol next to "20 - 38": rounding hides that it is low.
+    r = _printed(20, 20.0, 38.0, analyte="hba1c", printed_name="HbA1c", unit="mmol/mol", unit_text="mmol/mol")
+    out = evaluate_row(r, 82, "female")
+    assert out["status"] == CHECK and "value equals a limit of the printed range" in out["check_reasons"]
+
+
+def test_value_on_printed_limit_left_unflagged_by_a_flagging_lab_is_normal():
+    r = _printed(136, 136.0, 145.0)
+    assert evaluate_row(r, 40, "male", flag_column=True)["status"] == "ok"
+
+
+def test_value_inside_printed_range_is_normal():
+    assert evaluate_row(_printed(140, 136.0, 145.0), 40, "male")["status"] == "ok"

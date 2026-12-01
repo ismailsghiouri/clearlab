@@ -12,15 +12,15 @@
       "abnormal_sensitivity": 0.7786,
       "abnormal_flagged": 0.9714,
       "false_reassurance_rate": 0.0,
-      "normal_specificity": 0.8213,
+      "normal_specificity": 0.815,
       "error_rows": 39,
       "spurious_rows": 0,
       "errors_caught_by_check": 0.9744,
-      "check_rate_on_correct_rows": 0.0951,
+      "check_rate_on_correct_rows": 0.1,
       "required_check_rows": 0,
       "required_check_honored": null,
       "optional_correct_rows": 410,
-      "needless_check_rate": 0.0951,
+      "needless_check_rate": 0.1,
       "ci95": {
         "name_accuracy": [
           0.9604,
@@ -51,21 +51,21 @@
           0.0267
         ],
         "normal_specificity": [
-          0.7755,
-          0.8595
+          0.7688,
+          0.8538
         ],
         "errors_caught_by_check": [
           0.8682,
           0.9955
         ],
         "check_rate_on_correct_rows": [
-          0.0704,
-          0.1274
+          0.0746,
+          0.1329
         ],
         "required_check_honored": null,
         "needless_check_rate": [
-          0.0704,
-          0.1274
+          0.0746,
+          0.1329
         ]
       }
     }

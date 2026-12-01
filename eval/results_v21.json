@@ -1,5 +1,5 @@
 {
-  "git_commit": "e0e23647678dfeeb5dd710b2374c099e1af1f54b",
+  "git_commit": "66b91fdaf93563dd1d7e19e46e2a72bb21acacd5",
   "tesseract_version": "5.4.0.20240606",
   "splits": {
     "dev": {
@@ -14,15 +14,15 @@
         "abnormal_sensitivity": 0.7786,
         "abnormal_flagged": 0.9714,
         "false_reassurance_rate": 0.0,
-        "normal_specificity": 0.8213,
+        "normal_specificity": 0.815,
         "error_rows": 39,
         "spurious_rows": 0,
         "errors_caught_by_check": 0.9744,
-        "check_rate_on_correct_rows": 0.0951,
+        "check_rate_on_correct_rows": 0.1,
         "required_check_rows": 0,
         "required_check_honored": null,
         "optional_correct_rows": 410,
-        "needless_check_rate": 0.0951,
+        "needless_check_rate": 0.1,
         "ci95": {
           "name_accuracy": [
             0.9604,
@@ -53,21 +53,21 @@
             0.0267
           ],
           "normal_specificity": [
-            0.7755,
-            0.8595
+            0.7688,
+            0.8538
           ],
           "errors_caught_by_check": [
             0.8682,
             0.9955
           ],
           "check_rate_on_correct_rows": [
-            0.0704,
-            0.1274
+            0.0746,
+            0.1329
           ],
           "required_check_honored": null,
           "needless_check_rate": [
-            0.0704,
-            0.1274
+            0.0746,
+            0.1329
           ]
         }
       }
@@ -82,17 +82,17 @@
         "row_accuracy_all_fields": 0.9075,
         "abnormal_rows": 148,
         "abnormal_sensitivity": 0.8108,
-        "abnormal_flagged": 0.9797,
-        "false_reassurance_rate": 0.0068,
+        "abnormal_flagged": 0.9865,
+        "false_reassurance_rate": 0.0,
         "normal_specificity": 0.8631,
         "error_rows": 31,
         "spurious_rows": 0,
         "errors_caught_by_check": 0.9677,
-        "check_rate_on_correct_rows": 0.0697,
+        "check_rate_on_correct_rows": 0.0724,
         "required_check_rows": 0,
         "required_check_honored": null,
         "optional_correct_rows": 373,
-        "needless_check_rate": 0.0697,
+        "needless_check_rate": 0.0724,
         "ci95": {
           "name_accuracy": [
             0.9653,
@@ -115,12 +115,12 @@
             0.8657
           ],
           "abnormal_flagged": [
-            0.9421,
-            0.9931
+            0.9521,
+            0.9963
           ],
           "false_reassurance_rate": [
-            0.0012,
-            0.0373
+            0.0,
+            0.0253
           ],
           "normal_specificity": [
             0.8163,
@@ -131,13 +131,13 @@
             0.9943
           ],
           "check_rate_on_correct_rows": [
-            0.048,
-            0.1002
+            0.0502,
+            0.1033
           ],
           "required_check_honored": null,
           "needless_check_rate": [
-            0.048,
-            0.1002
+            0.0502,
+            0.1033
           ]
         }
       }
@@ -222,17 +222,17 @@
         "row_accuracy_all_fields": 0.7553,
         "abnormal_rows": 94,
         "abnormal_sensitivity": 0.7128,
-        "abnormal_flagged": 0.9149,
-        "false_reassurance_rate": 0.0106,
+        "abnormal_flagged": 0.9255,
+        "false_reassurance_rate": 0.0,
         "normal_specificity": 0.7077,
         "error_rows": 63,
         "spurious_rows": 0,
         "errors_caught_by_check": 1.0,
-        "check_rate_on_correct_rows": 0.3491,
+        "check_rate_on_correct_rows": 0.3522,
         "required_check_rows": 132,
         "required_check_honored": 0.8712,
         "optional_correct_rows": 228,
-        "needless_check_rate": 0.0921,
+        "needless_check_rate": 0.0965,
         "ci95": {
           "name_accuracy": [
             0.8732,
@@ -255,12 +255,12 @@
             0.7945
           ],
           "abnormal_flagged": [
-            0.841,
-            0.9562
+            0.8542,
+            0.9635
           ],
           "false_reassurance_rate": [
-            0.0019,
-            0.0578
+            0.0,
+            0.0393
           ],
           "normal_specificity": [
             0.6403,
@@ -271,16 +271,16 @@
             1.0
           ],
           "check_rate_on_correct_rows": [
-            0.2988,
-            0.403
+            0.3018,
+            0.4062
           ],
           "required_check_honored": [
             0.8034,
             0.918
           ],
           "needless_check_rate": [
-            0.061,
-            0.1367
+            0.0646,
+            0.1418
           ]
         }
       }
