@@ -15,7 +15,7 @@ from rapidfuzz import fuzz, process
 
 from clearlab import units
 from clearlab.analytes import all_names, normalize_name
-from clearlab.ocr import Word
+from clearlab.ocr import Char, Word
 
 # Name matching: fuzzy ratio (0-100) on normalized names.
 NAME_MIN_SCORE = 84.0
@@ -34,6 +34,23 @@ _FLAG_WORDS = ["NORMAL", "HIGH", "LOW", "BORDERLINE", "ABNORMAL"]
 _EXCLUDED_NAME_WORDS = {"non", "ratio", "direct", "indirect", "absolute", "abs", "vldl", "conjugated",
                         "unconjugated", "index", "distribution", "width", "percent", "mch", "mchc"}
 _EXCLUDED_NAME_PHRASES = ("corpuscular hemoglobin", "corpuscular haemoglobin", "cell hemoglobin")
+# A name that matches a supported test only after dropping a qualifier, but is a different test
+# with a different range (v2.1): never read "Calcium, ionized" as total calcium, "RBC folate" as
+# serum folate, "1,25-dihydroxy vitamin D" as 25-OH vitamin D or "17-OH progesterone" as
+# progesterone. Checked on the whole printed name, whichever way it matched.
+_BLOCKED_WORDS: dict[str, frozenset[str]] = {
+    "calcium": frozenset({"ionized", "ionised", "ionic", "ica", "free", "urine", "urinary"}),
+    "folate": frozenset({"red", "rbc", "erythrocyte", "cell", "cells"}),
+    "vitamin_d": frozenset({"dihydroxy", "dihydroxyvitamin", "calcitriol"}),
+    "progesterone": frozenset({"17", "hydroxy", "hydroxyprogesterone", "oh"}),
+    "vitamin_b12": frozenset({"active", "holotranscobalamin", "holotc"}),
+}
+_BLOCKED_ANY = frozenset({"urine", "urinary", "csf"})  # not a blood test
+_BLOCKED_NEW = frozenset({"sodium", "potassium", "chloride", "calcium", "magnesium", "crp", "hs_crp", "estradiol",
+                          "lh", "fsh", "progesterone", "prolactin", "vitamin_d", "vitamin_b12", "folate"})
+# Printed wording that makes a CRP a high-sensitivity CRP.
+_HS_CRP = re.compile(r"\b(?:hs|hscrp|high sensitivity|highly sensitive|high sensitive|ultrasensitive|"
+                     r"ultra sensitive|cardio|cardiac)\b")
 # Qualifiers that do not change which test it is: "TSH, serum", "TSH 3rd generation".
 _NAME_QUALIFIERS = re.compile(
     r"\b(?:serum|plasma|s|3rd generation|third generation|ultrasensitive|ultra sensitive|"
@@ -57,6 +74,11 @@ _NAME_KEYS = list(_NAMES)
 class Token:
     text: str
     conf: float
+    chars: tuple[Char, ...] = ()  # per-character confidences, aligned with text (or empty)
+
+    def sub(self, start: int, end: int | None = None) -> "Token":
+        """The token's text[start:end], keeping the matching per-character confidences."""
+        return Token(self.text[start:end], self.conf, self.chars[start:end] if self.chars else ())
 
 
 @dataclass
@@ -68,6 +90,7 @@ class ParsedRow:
     value: float | None = None
     value_text: str = ""
     value_conf: float = 0.0
+    value_chars: tuple[Char, ...] = ()  # per-character confidences of the value (v2.1), if known
     unit: str | None = None  # display unit accepted for the analyte, when resolved
     unit_text: str = ""
     unit_conf: float = 0.0
@@ -112,12 +135,16 @@ def clean_tokens(line: Sequence[Word]) -> list[Token]:
     """Drop leader dots and pure-punctuation noise; keep text and confidence."""
     out = []
     for w in line:
-        parts = [p for p in _LEADER.split(w.text) if p]
-        for p in parts:
+        whole = Token(w.text, w.conf, w.chars if len(w.chars) == len(w.text) else ())
+        pos = 0
+        for p in _LEADER.split(w.text):
+            start = w.text.find(p, pos) if p else pos
+            pos = start + len(p)
+            lead = len(p) - len(p.lstrip())
             p = p.strip()
             if not p or not any(c.isalnum() or c in "%<>≤≥↑↓-–—~=" for c in p):
                 continue
-            out.append(Token(p, w.conf))
+            out.append(whole.sub(start + lead, start + lead + len(p)))
     return out
 
 
@@ -207,6 +234,36 @@ def _name_spans(tokens: Sequence[Token]):
 
 
 def match_name(tokens: Sequence[Token]) -> tuple[str | None, float, str]:
+    """Best analyte for the name tokens, after the v2.1 rules for different tests with similar
+    names (see _BLOCKED_WORDS) and for high-sensitivity CRP."""
+    key, score, text = _match_name(tokens)
+    if key is None:
+        return key, score, text
+    norm = normalize_name(text)
+    if _blocked(key, norm):
+        return None, 0.0, ""
+    if key == "crp" and _HS_CRP.search(norm):
+        key = "hs_crp"
+    return key, score, text
+
+
+def _blocked(key: str, norm: str) -> bool:
+    words = set(norm.split())
+    if key in _BLOCKED_NEW and words & _BLOCKED_ANY:
+        return True
+    if words & _BLOCKED_WORDS.get(key, frozenset()):
+        return True
+    if key == "vitamin_d":
+        # A single fraction ("25-OH vitamin D2") is not the total; "D2 + D3" or "D3 ... total" is.
+        fractions = words & {"d2", "d3"}
+        if len(fractions) == 1 and "total" not in words:
+            return True
+        if "1" in words and "25" in words:  # "1,25(OH)2 D"
+            return True
+    return False
+
+
+def _match_name(tokens: Sequence[Token]) -> tuple[str | None, float, str]:
     """Best analyte for the name tokens: (key, score, printed name).
 
     Only junk at the edges (stray marks, table borders, leader dots) may be dropped, never a
@@ -279,6 +336,8 @@ def _name_variants(text: str) -> list[str]:
         out.append(" ".join(_NAME_QUALIFIERS.sub(" ", normalize_name(base)).split()))
     # "1" read as l or I in "HbA1c" / "A1C": "HbAlc", "AIC".
     out += [re.sub(r"(?<=a)[il](?=c\b)", "1", v) for v in [normalize_name(text), *out]]
+    # "1" read as l or I in "B12": "Bl2", "BI2" (v2.1).
+    out += [re.sub(r"\bb[il]2\b", "b12", v) for v in out]
     return [v for v in dict.fromkeys(out) if v]
 
 
@@ -396,14 +455,20 @@ def _split_glued(tokens: Sequence[Token], key: str) -> list[Token]:
         m = _GLUED.match(t.text)
         if (m and not is_numeric_like(t.text) and m.group(2).lower() not in _ORDINAL
                 and not _POWER_UNIT.match(t.text) and exact_unit(key, t.text) is None):
-            out += [Token(m.group(1), t.conf), Token(m.group(2), t.conf)]
+            out += [t.sub(0, m.end(1)), t.sub(m.start(2))]
         else:
             out.append(t)
     return out
 
 
+# Name words that OCR-look like numbers (D read as 0): "Vitamin D2", "Vitamin D3, 25-hydroxy" (v2.1).
+_NAME_DIGIT_WORDS = frozenset({"d2", "d3"})
+
+
 def _starts_value(t: Token) -> bool:
     """Where the name ends: a number, a glued number, or the start of a range."""
+    if t.text.strip(",.;:()[]").lower() in _NAME_DIGIT_WORDS:
+        return False
     if is_numeric_like(t.text):
         return True
     s = t.text.lstrip("([")
@@ -496,6 +561,15 @@ def parse_line(tokens: Sequence[Token], decimal_comma: bool) -> ParsedRow | None
     idx = next((i for i, t in enumerate(tokens) if i > 0 and _starts_value(t)), None)
     if idx is None:
         return None
+    # A name that itself contains a number-like word ("Vitamin B12", "Vitamin D (25-OH)",
+    # "Estradiol E2"): keep that word in the name when the longer name is a known name (v2.1).
+    # Only a full known name counts, and only words with a letter are kept: a value is never
+    # swallowed ("Ferritin, serum 45" matches "ferritin" only after dropping its comma tail).
+    for j in range(min(len(tokens) - 1, idx + 2), idx, -1):
+        if (all(any(c.isalpha() for c in t.text) for t in tokens[idx:j])
+                and normalize_name(" ".join(t.text for t in tokens[:j])) in _NAMES):
+            idx = j
+            break
     name_toks, rest = tokens[:idx], tokens[idx:]
     # A unit printed between the name and the value ("Glucose mg/dL 84") is not part of the name.
     while len(name_toks) > 1 and re.search(r"[/%^]", name_toks[-1].text):
@@ -521,7 +595,7 @@ def parse_line(tokens: Sequence[Token], decimal_comma: bool) -> ParsedRow | None
         for i, t in enumerate(rest):
             m = re.match(r"^[(\[]*(\d[\d.,]*?)[.,]?([^\d.,].*)$", t.text) if kinds[i] == "" else None
             if m:
-                rest[i] = Token(m.group(1), t.conf)
+                rest[i] = t.sub(m.start(1), m.end(1))
                 if any(c.isalnum() for c in m.group(2)):
                     row.issues.append("value printed with unexpected characters")
                 vi = i
@@ -536,6 +610,8 @@ def parse_line(tokens: Sequence[Token], decimal_comma: bool) -> ParsedRow | None
         kinds[vi + 1] = "value"
     row.value_text = "".join(t.text for t in vtoks)
     row.value_conf = min(t.conf for t in vtoks)
+    if all(t.chars for t in vtoks):
+        row.value_chars = tuple(c for t in vtoks for c in t.chars)
     row.value, issues = parse_number(row.value_text, decimal_comma)
     row.issues += issues
     # Other numbers (a previous result, a second column) are neither unit nor flag.

@@ -88,8 +88,63 @@ ANALYTES: dict[str, Analyte] = {
                  "Thyrotropin")),
         Analyte("ft4", "Free T4", "Thyroid", "ng/dL",
                 ("Free T4", "FT4", "Free thyroxine", "T4, free", "Thyroxine, free")),
+        # --- v2.1: electrolytes and minerals ---
+        # One- and two-letter symbols that are also common words or units (Ca, Mg) are left out:
+        # "CA 125" is a tumour marker and "mg" a unit.
+        Analyte("sodium", "Sodium", "Electrolytes", "mmol/L",
+                ("Sodium", "Na", "Na+", "Serum sodium", "Sodium, serum")),
+        Analyte("potassium", "Potassium", "Electrolytes", "mmol/L",
+                ("Potassium", "K", "K+", "Serum potassium", "Potassium, serum")),
+        Analyte("chloride", "Chloride", "Electrolytes", "mmol/L",
+                ("Chloride", "Cl", "Cl-", "Serum chloride", "Chloride, serum")),
+        Analyte("calcium", "Calcium", "Minerals", "mg/dL",
+                ("Calcium", "Total calcium", "Calcium, total", "Serum calcium", "Calcium, serum")),
+        Analyte("magnesium", "Magnesium", "Minerals", "mg/dL",
+                ("Magnesium", "Serum magnesium", "Magnesium, serum")),
+        # --- v2.1: vitamins ---
+        Analyte("vitamin_d", "Vitamin D (25-OH)", "Vitamins", "ng/mL",
+                ("Vitamin D", "25-OH Vitamin D", "25-Hydroxy vitamin D", "25-Hydroxyvitamin D",
+                 "Vitamin D, 25-hydroxy", "Vitamin D 25-OH", "Vitamin D (25-OH)", "25(OH)D",
+                 "25(OH) Vitamin D", "25-OH Vitamin D, total", "Vitamin D, 25-OH, total",
+                 "Vitamin D total", "Total vitamin D", "25-Hydroxycholecalciferol", "Calcidiol",
+                 "Vitamin D3, 25-hydroxy, total")),
+        Analyte("vitamin_b12", "Vitamin B12", "Vitamins", "pg/mL",
+                ("Vitamin B12", "B12", "Vit B12", "Vit. B12", "Cobalamin", "Cyanocobalamin",
+                 "Vitamin B12, serum", "Serum vitamin B12")),
+        Analyte("folate", "Folate", "Vitamins", "ng/mL",
+                ("Folate", "Folic acid", "Serum folate", "Folate, serum", "Folic acid, serum")),
+        # --- v2.1: inflammation ---
+        # Standard CRP and high-sensitivity CRP use different ranges; a bare "CRP" is resolved by
+        # the pipeline from the printed range, or marked Check (clearlab/pipeline.py).
+        Analyte("crp", "C-reactive protein (CRP)", "Inflammation", "mg/L",
+                ("CRP", "C-reactive protein", "C reactive protein", "CRP, serum",
+                 "C-reactive protein, serum")),
+        Analyte("hs_crp", "High-sensitivity CRP (hs-CRP)", "Inflammation", "mg/L",
+                ("hs-CRP", "hsCRP", "HS CRP", "High sensitivity CRP", "High-sensitivity CRP",
+                 "CRP, high sensitivity", "C-reactive protein, high sensitivity",
+                 "High sensitivity C-reactive protein", "High-sensitivity C-reactive protein",
+                 "hs-C-reactive protein", "Cardio CRP", "Ultrasensitive CRP", "Ultra-sensitive CRP",
+                 "CRP (high sensitivity)", "CRP, hs")),
+        # --- v2.1: sex hormones (recognised, always marked Check: their range depends on the
+        # menstrual cycle phase, pregnancy or menopause) ---
+        Analyte("estradiol", "Estradiol", "Sex hormones", "pg/mL",
+                ("Estradiol", "Oestradiol", "E2", "Estradiol (E2)", "Estradiol E2", "17-beta estradiol",
+                 "Estradiol, serum")),
+        Analyte("lh", "LH (luteinizing hormone)", "Sex hormones", "mIU/mL",
+                ("LH", "Luteinizing hormone", "Luteinising hormone", "Luteinizing hormone (LH)",
+                 "Luteinising hormone (LH)")),
+        Analyte("fsh", "FSH (follicle-stimulating hormone)", "Sex hormones", "mIU/mL",
+                ("FSH", "Follicle stimulating hormone", "Follicle-stimulating hormone",
+                 "Follicle stimulating hormone (FSH)")),
+        Analyte("progesterone", "Progesterone", "Sex hormones", "ng/mL",
+                ("Progesterone", "Progesterone, serum", "P4")),
+        Analyte("prolactin", "Prolactin", "Sex hormones", "ng/mL",
+                ("Prolactin", "PRL", "Prolactin, serum")),
     ]
 }
+
+# Analytes recognised but never compared with a range: always marked Check.
+CONTEXT_DEPENDENT = frozenset({"estradiol", "lh", "fsh", "progesterone", "prolactin"})
 
 
 def normalize_name(text: str) -> str:

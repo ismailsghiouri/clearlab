@@ -8,6 +8,8 @@ Usage (from the repo root):
     python -m eval.generate --check         # also verify SHA-256 against eval/expected_manifest.json
     python -m eval.generate --set v2 --check  # 150 v2-layout reports -> eval/data_v2/{dev,test}/
                                               # (checked against eval/expected_manifest_v2.json)
+    python -m eval.generate --set v21 --check # 150 reports with the v2.1 tests -> eval/data_v21/{dev,test}/
+                                              # (checked against eval/expected_manifest_v21.json)
 
 Output per report: <id>.jpg and <id>.json. The split is fixed by the seed:
 50 dev reports (for development) and 100 held-out test reports (evaluation only), per set.
@@ -19,7 +21,9 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import random
+import re
 import sys
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -74,6 +78,9 @@ SECTION_TITLES = {
     "CBC": "HEMATOLOGY", "Iron": "IRON STUDIES", "Glucose": "GLUCOSE METABOLISM",
     "Lipids": "LIPID PANEL", "Kidney": "RENAL FUNCTION", "Liver": "LIVER FUNCTION",
     "Thyroid": "THYROID FUNCTION",
+    # v2.1 panels (never used by the v1 or v2 reports)
+    "Electrolytes": "ELECTROLYTES", "Minerals": "MINERALS", "Vitamins": "VITAMINS",
+    "Inflammation": "INFLAMMATION MARKERS", "Sex hormones": "REPRODUCTIVE HORMONES",
 }
 
 # Physiologically plausible bounds (canonical units) for sampling synthetic values.
@@ -312,6 +319,11 @@ def make_rows(rnd: random.Random, age: int, sex: str, system: str,
 
 # ----------------------------------------------------------------------------- drawing
 
+# v2.1: flag texts drawn slanted when a report prints italic flags.
+ITALIC_FLAG_TEXTS = frozenset({"H", "L", "H*", "L*", "High", "Low", "Very High"})
+_VALUE_THEN_FLAG = re.compile(r"^([0-9][0-9.,]*) ([HL])$")
+
+
 class Page:
     def __init__(self, rnd: random.Random, family: str, size: int, paper, ink):
         self.img = Image.new("RGB", (PAGE_W, PAGE_H), paper)
@@ -325,12 +337,38 @@ class Page:
         self.ink = ink
         self.y = MARGIN
         self.line_h = int(size * rnd.uniform(1.45, 1.8))
+        # v2.1: when non-zero, H/L flags are drawn slanted (faux italic) by this shear factor.
+        self.flag_shear = 0.0
 
     def width(self, text: str, font=None) -> float:
         return self.draw.textlength(text, font=font or self.font)
 
     def text(self, x: float, text: str, font=None, y: float | None = None) -> None:
-        self.draw.text((x, self.y if y is None else y), text, font=font or self.font, fill=self.ink)
+        y = self.y if y is None else y
+        font = font or self.font
+        if self.flag_shear:
+            m = _VALUE_THEN_FLAG.match(text)
+            if text.strip() in ITALIC_FLAG_TEXTS:
+                self._slanted(x, y, text, font)
+                return
+            if m:  # "4.63 H": the value upright, the flag slanted
+                self.draw.text((x, y), m.group(1), font=font, fill=self.ink)
+                self._slanted(x + self.width(m.group(1) + " ", font), y, m.group(2), font)
+                return
+        self.draw.text((x, y), text, font=font, fill=self.ink)
+
+    def _slanted(self, x: float, y: float, text: str, font) -> None:
+        """Draw text slanted to the right (faux italic, as many report systems print flags)."""
+        w = int(self.width(text, font)) + self.size
+        h = int(self.size * 1.6)
+        layer = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(layer).text((self.size * 0.3, 0), text, font=font, fill=255)
+        s = self.flag_shear
+        # Affine map output -> input: x_in = x_out + s * (y_out - baseline): the top leans right.
+        base = self.size * 0.8
+        layer = layer.transform((w, h), Image.AFFINE, (1, s, -s * base, 0, 1, 0), resample=Image.BICUBIC)
+        ink = Image.new("RGB", (w, h), self.ink)
+        self.img.paste(ink, (int(x - self.size * 0.3), int(y)), layer)
 
     def rule(self, weight: int = 2) -> None:
         y = self.y + self.line_h * 0.25
@@ -468,6 +506,85 @@ def degrade(img: Image.Image, rnd: random.Random, nrng: np.random.Generator, pap
     return img, params
 
 
+def photo_degrade(img: Image.Image, rnd: random.Random, nrng: np.random.Generator,
+                  paper) -> tuple[Image.Image, dict]:
+    """A phone photo of the printed page (v2.1): the page lies on a desk and is shot at an angle.
+
+    Perspective tilt (keystone), in-plane rotation, a gently bent page, the desk visible around
+    the page, uneven light with a soft shadow, blur, sensor noise and JPEG compression.
+    """
+    import cv2
+
+    w, h = img.size
+    tilt = rnd.uniform(0.02, 0.09)  # keystone: one edge shorter by this share of the width
+    side = rnd.choice(("top", "bottom", "left", "right"))
+    angle = rnd.uniform(-1.0, 1.0) * rnd.uniform(1.0, 6.0)
+    bend = rnd.uniform(0.0, 0.008) * h
+    pad = rnd.uniform(0.04, 0.10)
+    desk = tuple(int(c) for c in np.clip(np.array([rnd.randint(50, 160)] * 3) + [rnd.randint(-15, 15)
+                                                                             for _ in range(3)], 0, 255))
+    shade = rnd.uniform(0.08, 0.35)
+    shadow = rnd.random() < 0.5
+    blur = rnd.uniform(0.3, 1.5)
+    noise = rnd.uniform(3.0, 11.0)
+    quality = rnd.randint(60, 90)
+
+    a = np.asarray(img, dtype=np.uint8)
+    # Bent page: rows shift up/down along a half sine across the width.
+    if bend > 0.5:
+        xx, yy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+        dy = (bend * np.sin(np.pi * xx / w)).astype(np.float32)
+        a = cv2.remap(a, xx, yy - dy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=paper)
+    # Page on the desk, then the camera's perspective and rotation.
+    px, py = int(w * pad), int(h * pad)
+    cw, ch = w + 2 * px, h + 2 * py
+    src = np.float32([[px, py], [px + w, py], [px + w, py + h], [px, py + h]])
+    k = tilt * w
+    dst = src.copy()
+    if side == "top":
+        dst[0, 0] += k; dst[1, 0] -= k  # noqa: E702
+    elif side == "bottom":
+        dst[3, 0] += k; dst[2, 0] -= k  # noqa: E702
+    elif side == "left":
+        dst[0, 1] += k; dst[3, 1] -= k  # noqa: E702
+    else:
+        dst[1, 1] += k; dst[2, 1] -= k  # noqa: E702
+    dst += np.float32([[rnd.uniform(-1, 1) * 0.01 * w, rnd.uniform(-1, 1) * 0.01 * h] for _ in range(4)])
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    centre = np.float32([cw / 2, ch / 2])
+    dst = (dst - centre) @ np.float32([[c, -s], [s, c]]) + centre
+    m = cv2.getPerspectiveTransform(src, dst.astype(np.float32))
+    canvas = np.full((ch, cw, 3), desk, dtype=np.uint8)
+    canvas[py:py + h, px:px + w] = a
+    mask = np.zeros((ch, cw), dtype=np.uint8)
+    mask[py:py + h, px:px + w] = 255
+    page = cv2.warpPerspective(canvas, m, (cw, ch), flags=cv2.INTER_CUBIC, borderValue=desk)
+    mask = cv2.warpPerspective(mask, m, (cw, ch), flags=cv2.INTER_LINEAR)
+    back = np.full_like(page, desk)
+    out = np.where(mask[..., None] > 127, page, back).astype(np.float32)
+
+    # Light: a gradient in a random direction plus a vignette, and sometimes a soft shadow.
+    yy, xx = np.mgrid[0:ch, 0:cw].astype(np.float32)
+    theta = rnd.uniform(0, 2 * np.pi)
+    g = np.cos(theta) * xx / cw + np.sin(theta) * yy / ch
+    g = (g - g.min()) / (g.max() - g.min() + 1e-9)
+    r2 = ((xx - cw / 2) / cw) ** 2 + ((yy - ch / 2) / ch) ** 2
+    light = 1.0 - shade * g - 0.5 * shade * r2 / r2.max()
+    if shadow:
+        sx, sy = rnd.uniform(0, cw), rnd.uniform(0, ch)
+        sr = rnd.uniform(0.2, 0.45) * max(cw, ch)
+        light -= rnd.uniform(0.08, 0.2) * np.exp(-(((xx - sx) ** 2 + (yy - sy) ** 2) / (2 * sr ** 2)))
+    out *= np.clip(light, 0.3, 1.0)[..., None]
+    out = cv2.GaussianBlur(out, (0, 0), blur)
+    out += nrng.normal(0.0, noise, size=out.shape).astype(np.float32)
+    img = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    params = {"kind": "photo", "keystone": round(tilt, 4), "keystone_side": side, "rotation_deg": round(angle, 3),
+              "bend_px": round(bend, 2), "desk_margin": round(pad, 4), "shading": round(shade, 4),
+              "shadow": shadow, "blur_radius": round(blur, 3), "noise_sigma": round(noise, 3),
+              "jpeg_quality": quality}
+    return img, params
+
+
 # ----------------------------------------------------------------------------- report
 
 def generate_report(index: int, seed: int = SEED) -> tuple[Image.Image, dict, int]:
@@ -598,6 +715,8 @@ METHODS = ("Calculated", "Spectrophotometry", "Electrical Impedance", "Immunotur
 def _flag_word(r: Row, rr, normal_word: bool) -> str:
     if r.status == "ok":
         return "Normal" if normal_word else ""
+    if r.status not in ("low", "high"):  # v2.1: rows never compared (sex hormones, unclear CRP)
+        return ""
     word = "High" if r.status == "high" else "Low"
     if r.status == "high" and rr.high is not None and r.canonical_value > 2 * rr.high:
         word = "Very High"
@@ -731,9 +850,351 @@ def split_ids_v2(n_total: int = N_TOTAL_V2, n_dev: int = N_DEV_V2, seed: int = S
     return {f"syn2_{i:03d}": ("dev" if pos < n_dev else "test") for pos, i in enumerate(order)}
 
 
+# ----------------------------------------------------------------------------- v2.1 analytes
+#
+# Added for v2.1: reports with the tests added in v2.1 (electrolytes, calcium, magnesium,
+# vitamin D, vitamin B12, folate, CRP / hs-CRP, sex hormones), drawn with the v1 and v2 layouts.
+# They also contain:
+#   * CRP rows of four kinds: standard CRP with a standard range, hs-CRP named as such, a bare
+#     "CRP" whose printed range shows it is hs-CRP, and a bare "CRP" with no printed range (which
+#     must be marked Check);
+#   * sex hormone rows (estradiol, LH, FSH, progesterone, prolactin), which must always be Check;
+#   * "distractor" rows for different tests with similar names (ionized calcium, red cell folate,
+#     1,25-dihydroxy vitamin D, 17-OH progesterone), which must not be read as a supported test.
+# Own seed, ids (syn21_NNN) and output folder (eval/data_v21/): the v1 and v2 reports are unchanged.
+
+SEED_V21 = 20261211
+N_TOTAL_V21 = 150
+N_DEV_V21 = 50
+DEFAULT_OUT_V21 = HERE / "data_v21"
+EXPECTED_MANIFEST_V21 = HERE / "expected_manifest_v21.json"
+
+LAYOUTS_V21 = LAYOUTS + LAYOUTS_V2
+
+NEW_PANELS_V21: dict[str, tuple[str, ...]] = {
+    "Electrolytes": ("sodium", "potassium", "chloride"),
+    "Minerals": ("calcium", "magnesium"),
+    "Vitamins": ("vitamin_d", "vitamin_b12", "folate"),
+    "Inflammation": ("crp_any",),
+    "Sex hormones": ("estradiol", "lh", "fsh", "progesterone", "prolactin"),
+}
+OLD_PANELS_V21: dict[str, tuple[str, ...]] = {
+    "Thyroid": ("tsh", "ft4"),
+    "Kidney": ("creatinine", "urea_or_bun"),
+    "Glucose": ("glucose", "hba1c"),
+}
+PANEL_ORDER_V21 = ("Glucose", "Kidney", "Electrolytes", "Minerals", "Vitamins", "Inflammation",
+                   "Thyroid", "Sex hormones")
+
+# Printed test names, frozen here so that later synonym changes do not change these reports.
+NAMES_V21: dict[str, tuple[str, ...]] = {
+    "sodium": ("Sodium", "Sodium (Na)", "Na", "Sodium, Serum", "Serum Sodium", "Na+"),
+    "potassium": ("Potassium", "Potassium (K)", "K", "Potassium, Serum", "K+"),
+    "chloride": ("Chloride", "Chloride (Cl)", "Cl", "Chloride, Serum"),
+    "calcium": ("Calcium", "Calcium, Total", "Total Calcium", "Serum Calcium"),
+    "magnesium": ("Magnesium", "Magnesium, Serum", "Serum Magnesium"),
+    "vitamin_d": ("Vitamin D (25-OH)", "25-OH Vitamin D", "25-Hydroxy Vitamin D", "Vitamin D, 25-Hydroxy",
+                  "25(OH)D", "Vitamin D Total", "25-OH Vitamin D, Total"),
+    "vitamin_b12": ("Vitamin B12", "Vit. B12", "B12", "Vitamin B12, Serum", "Cobalamin"),
+    "folate": ("Folate", "Folate, Serum", "Serum Folate", "Folic Acid"),
+    "crp": ("CRP", "C-Reactive Protein", "C-reactive protein, serum", "CRP, Serum"),
+    "hs_crp": ("hs-CRP", "hsCRP", "CRP, High Sensitivity", "High Sensitivity CRP", "hs-C-Reactive Protein"),
+    "estradiol": ("Estradiol", "Estradiol (E2)", "Oestradiol", "E2"),
+    "lh": ("LH", "Luteinizing Hormone", "Luteinizing Hormone (LH)"),
+    "fsh": ("FSH", "Follicle Stimulating Hormone", "Follicle-Stimulating Hormone (FSH)"),
+    "progesterone": ("Progesterone", "Progesterone, Serum"),
+    "prolactin": ("Prolactin", "PRL", "Prolactin, Serum"),
+    **{k: NAMES_V2[k] for k in ("tsh", "ft4", "creatinine", "bun", "urea", "glucose", "hba1c")},
+}
+
+UNIT_SYSTEMS_V21: dict[str, dict[str, tuple[str, ...]]] = {
+    "conventional": {
+        "sodium": ("mEq/L", "mmol/L"), "potassium": ("mEq/L", "mmol/L"), "chloride": ("mEq/L", "mmol/L"),
+        "calcium": ("mg/dL",), "magnesium": ("mg/dL", "mEq/L"), "vitamin_d": ("ng/mL",),
+        "vitamin_b12": ("pg/mL",), "folate": ("ng/mL",), "crp": ("mg/L", "mg/dL"), "hs_crp": ("mg/L",),
+        "estradiol": ("pg/mL",), "lh": ("mIU/mL",), "fsh": ("mIU/mL",), "progesterone": ("ng/mL",),
+        "prolactin": ("ng/mL",), "tsh": ("µIU/mL", "mIU/L"), "ft4": ("ng/dL",), "creatinine": ("mg/dL",),
+        "bun": ("mg/dL",), "urea": ("mg/dL",), "glucose": ("mg/dL",), "hba1c": ("%",),
+    },
+    "si": {
+        "sodium": ("mmol/L",), "potassium": ("mmol/L",), "chloride": ("mmol/L",), "calcium": ("mmol/L",),
+        "magnesium": ("mmol/L",), "vitamin_d": ("nmol/L",), "vitamin_b12": ("pmol/L",),
+        "folate": ("nmol/L",), "crp": ("mg/L",), "hs_crp": ("mg/L",), "estradiol": ("pmol/L",),
+        "lh": ("IU/L",), "fsh": ("IU/L",), "progesterone": ("nmol/L",), "prolactin": ("µg/L", "ng/mL"),
+        "tsh": ("mIU/L",), "ft4": ("pmol/L",), "creatinine": ("µmol/L",), "bun": ("mmol/L",),
+        "urea": ("mmol/L",), "glucose": ("mmol/L",), "hba1c": ("mmol/mol", "%"),
+    },
+}
+UNIT_SPELLINGS_V21: dict[str, tuple[str, ...]] = {
+    **UNIT_SPELLINGS_V2,
+    "mEq/L": ("meq/L", "mEq/l"), "ng/mL": ("ng/ml",), "pg/mL": ("pg/ml",), "mg/L": ("mg/l",),
+    "mIU/mL": ("mIU/ml",), "nmol/L": ("nmol/l",), "pmol/L": ("pmol/l",), "IU/L": ("IU/l",),
+}
+
+# Sampling bounds (canonical units) for the v2.1 tests; the others come from PLAUSIBLE.
+PLAUSIBLE_V21: dict[str, tuple[float, float]] = {
+    **PLAUSIBLE,
+    "sodium": (124.0, 154.0), "potassium": (2.8, 6.4), "chloride": (88.0, 116.0),
+    "calcium": (7.0, 12.2), "magnesium": (1.0, 3.4), "vitamin_d": (6.0, 95.0),
+    "vitamin_b12": (90.0, 1600.0), "folate": (1.0, 22.0), "crp": (0.2, 120.0), "hs_crp": (0.1, 12.0),
+    "estradiol": (8.0, 350.0), "lh": (0.8, 45.0), "fsh": (0.8, 60.0), "progesterone": (0.05, 22.0),
+    "prolactin": (2.0, 45.0),
+}
+HIGH_ONLY_V21 = HIGH_ONLY | {"crp", "hs_crp"}
+
+# Ranges printed next to sex hormone results (ABIM, January 2026; text only, never compared):
+# female follicular phase and adult male, in canonical units. None: no ABIM range for men.
+HORMONE_PRINTED: dict[str, dict[str, tuple[float | None, float | None] | None]] = {
+    "estradiol": {"female": (10, 180), "male": None},
+    "lh": {"female": (1, 12), "male": (2, 9)},
+    "fsh": {"female": (2, 9), "male": (1, 7)},
+    "progesterone": {"female": (0.02, 0.9), "male": (0.12, 0.3)},
+    "prolactin": {"female": (None, 20), "male": (None, 20)},
+}
+
+# Different tests with names close to a supported one (ABIM ranges, printed only).
+DISTRACTORS: tuple[tuple[str, str, float, str, str], ...] = (
+    ("Calcium, Ionized", "1.21", 1.21, "mmol/L", "1.16 - 1.31"),
+    ("Ionized Calcium", "1.24", 1.24, "mmol/L", "1.16 - 1.31"),
+    ("RBC Folate", "320", 320.0, "ng/mL", "150 - 450"),
+    ("1,25-Dihydroxy Vitamin D", "42", 42.0, "pg/mL", "15 - 60"),
+    ("17-OH Progesterone", "85", 85.0, "ng/dL", "< 285"),
+)
+P_DISTRACTOR = 0.35
+# Tilted phone photos of the page (photo_degrade) and slanted (italic) H/L flags, added in v2.1
+# after a manual test of the live app on a tilted photo (README "Known limitations").
+P_PHOTO_V21 = 0.4
+P_ITALIC_FLAGS_V21 = 0.4
+
+
+def _decimals_v21(key: str, unit: str, v: float) -> int:
+    if key in ("sodium", "chloride", "vitamin_b12", "estradiol"):
+        return 0
+    if key == "vitamin_d":
+        return 0 if unit == "nmol/L" else 1
+    if key in ("calcium", "magnesium"):
+        return 2 if unit == "mmol/L" else 1
+    if key in ("potassium", "folate", "lh", "fsh", "prolactin"):
+        return 1
+    if key == "crp":
+        return 2 if unit == "mg/dL" else 1
+    if key in ("hs_crp", "progesterone"):
+        return 2 if v < 10 else 1
+    return _decimals(key, unit, v)
+
+
+def _sample_log(rnd: random.Random, lo: float, hi: float) -> float:
+    return math.exp(rnd.uniform(math.log(lo), math.log(hi)))
+
+
+def _hormone_range_text(key: str, sex: str, unit: str, dp: int, decimal_comma: bool,
+                        rnd: random.Random) -> str:
+    lim = HORMONE_PRINTED[key][sex]
+    if lim is None:
+        return ""
+    f = lambda x: _format_number(units.from_canonical(key, x, unit), dp, decimal_comma)  # noqa: E731
+    lo, hi = lim
+    text = f"< {f(hi)}" if lo is None else f"{f(lo)} - {f(hi)}"
+    if sex == "female" and lo is not None and rnd.random() < 0.4:
+        text = f"Follicular {text}"
+    return text
+
+
+def _crp_row_kind(rnd: random.Random) -> str:
+    u = rnd.random()
+    if u < 0.35:
+        return "standard"
+    if u < 0.65:
+        return "hs_named"
+    if u < 0.82:
+        return "bare_hs_range"
+    return "bare_no_range"
+
+
+def make_rows_v21(rnd: random.Random, age: int, sex: str, system: str, decimal_comma: bool,
+                  range_style: str) -> list[Row]:
+    new = rnd.sample(list(NEW_PANELS_V21), rnd.choice((2, 2, 3, 3, 4)))
+    if rnd.random() < 0.45 and "Sex hormones" not in new:
+        new.append("Sex hormones")
+    old = [rnd.choice(list(OLD_PANELS_V21))] if rnd.random() < 0.5 else []
+    panels = sorted(new + old, key=PANEL_ORDER_V21.index)
+    unit_systems = UNIT_SYSTEMS_V21
+    rows: list[Row] = []
+    for panel in panels:
+        keys = list(NEW_PANELS_V21.get(panel) or OLD_PANELS_V21[panel])
+        if panel == "Sex hormones":
+            pool = keys if sex == "female" else ["lh", "fsh", "prolactin", "estradiol"]
+            chosen = set(rnd.sample(pool, rnd.randint(2, len(pool))))
+            keys = [k for k in pool if k in chosen]
+        for key in keys:
+            kind = None
+            if key == "urea_or_bun":
+                key = "bun" if system == "conventional" else "urea"
+            elif key == "crp_any":
+                kind = _crp_row_kind(rnd)
+                key = "hs_crp" if kind in ("hs_named", "bare_hs_range") else "crp"
+            name_key = "crp" if kind in ("bare_hs_range", "bare_no_range") else key
+            if rnd.random() < P_UNIT_MIX:
+                other = rnd.choice([s for s in unit_systems if s != system])
+                unit = rnd.choice(unit_systems[other][key])
+            else:
+                opts = unit_systems[system][key]
+                unit = opts[0] if rnd.random() < 0.7 else rnd.choice(opts)
+            hormone = key in HORMONE_PRINTED
+            rr = None if hormone else select_range(key, age, sex)
+            if hormone:
+                canon_true = _sample_log(rnd, *PLAUSIBLE_V21[key])
+            else:
+                assert rr is not None, key
+                canon_true = _sample_canonical_v21(rnd, key, rr, rnd.random() < P_ABNORMAL)
+            disp = units.from_canonical(key, canon_true, unit)
+            dp = _decimals_v21(key, unit, disp)
+            value = round(disp, dp)
+            canonical = units.to_canonical(key, value, unit)
+            if hormone or kind == "bare_no_range":
+                status = "check"
+            else:
+                status = classify(canonical, rr)
+            unit_text = unit
+            if unit in UNIT_SPELLINGS_V21 and rnd.random() < P_SPELLING_V2:
+                unit_text = rnd.choice(UNIT_SPELLINGS_V21[unit])
+            assert units.resolve_unit(key, unit_text) == units.resolve_unit(key, unit)
+            if hormone:
+                range_text = _hormone_range_text(key, sex, unit, dp, decimal_comma, rnd)
+            elif kind == "bare_no_range":
+                range_text = ""
+            elif key in ("crp", "hs_crp"):
+                # Printed from 0 so that the parsed range has an explicit upper limit.
+                hi = range_in_unit(rr, unit)[1]
+                f = lambda x: _format_number(x, max(dp, 1), decimal_comma)  # noqa: E731
+                range_text = (f"[{f(0)}-{f(hi)}]" if range_style == "bracket" else f"{f(0)} - {f(hi)}")
+            else:
+                r_dp = dp if dp > 0 else _decimals_v21(key, unit, min(
+                    x for x in range_in_unit(rr, unit) if x is not None))
+                range_text = _range_text(rr, unit, r_dp, range_style, decimal_comma)
+            rows.append(Row(
+                analyte=key,
+                printed_name=rnd.choice(NAMES_V21[name_key]),
+                value_text=_format_number(value, dp, decimal_comma),
+                value=value,
+                unit_text=unit_text,
+                unit=unit,
+                canonical_value=canonical,
+                canonical_unit=units.canonical_unit(key),
+                range_text=range_text,
+                flag={"low": "L", "high": "H"}.get(status, ""),
+                status=status,
+                category=panel,
+            ))
+    if rows and rnd.random() < P_DISTRACTOR:
+        name, vtext, v, unit, rtext = rnd.choice(DISTRACTORS)
+        if decimal_comma:
+            vtext, rtext = vtext.replace(".", ","), rtext.replace(".", ",")
+        rows.insert(rnd.randrange(len(rows) + 1), Row(
+            analyte=DISTRACTOR, printed_name=name, value_text=vtext, value=v, unit_text=unit, unit=unit,
+            canonical_value=v, canonical_unit=unit, range_text=rtext, flag="", status="ok",
+            category=rows[0].category))
+    return rows
+
+
+DISTRACTOR = "distractor"
+
+
+def _sample_canonical_v21(rnd: random.Random, key: str, rr, abnormal: bool) -> float:
+    pmin, pmax = PLAUSIBLE_V21[key]
+    lo = rr.low if rr.low is not None else pmin
+    hi = rr.high if rr.high is not None else pmax
+    if abnormal:
+        dirs = []
+        if rr.low is not None and rr.low > pmin and key not in HIGH_ONLY_V21:
+            dirs.append("low")
+        if rr.high is not None and rr.high < pmax:
+            dirs.append("high")
+        if dirs:
+            u = 0.02 + 0.98 * rnd.random() ** 1.7
+            if rnd.choice(dirs) == "low":
+                return rr.low - (rr.low - pmin) * u
+            return rr.high + (pmax - rr.high) * u
+    width = hi - lo
+    return rnd.triangular(lo + 0.03 * width, hi - 0.03 * width)
+
+
+def generate_report_v21(index: int, seed: int = SEED_V21) -> tuple[Image.Image, dict, int]:
+    """Build one v2.1 report. Returns (image, ground truth dict, jpeg quality)."""
+    rseed = seed * 1000 + index
+    rnd = random.Random(rseed)
+    nrng = np.random.default_rng(rseed)
+    rid = f"syn21_{index:03d}"
+
+    sex = rnd.choice(("female", "male"))
+    age = rnd.randint(18, 85)
+    layout = rnd.choice(LAYOUTS_V21)
+    system = rnd.choice(list(UNIT_SYSTEMS_V21))
+    decimal_comma = system == "si" and rnd.random() < 0.3
+    range_style = "bracket" if layout == "unit_before_range" else rnd.choice(("ascii", "dash", "tight"))
+    family = rnd.choice(list(FONTS))
+    rows = make_rows_v21(rnd, age, sex, system, decimal_comma, range_style)
+    v2_layout = layout in LAYOUTS_V2
+    if v2_layout:
+        rrs = [select_range(r.analyte, age, sex) if r.status in ("low", "high") else None for r in rows]
+        header, cells, flags = _body_v2(layout, rows, rrs, rnd)
+        for r, f in zip(rows, flags):
+            r.flag_text = f
+
+    size = rnd.randint(20, 30)
+    fits = ((lambda sz: _fits_v2(sz, family, layout, header, cells)) if v2_layout
+            else (lambda sz: _fits(sz, family, layout, rows)))
+    while size > 14 and not fits(size):
+        size -= 1
+    paper = (rnd.randint(240, 255), rnd.randint(238, 253), rnd.randint(228, 250))
+    gray = rnd.randint(0, 70)
+    ink = (gray, gray, gray + rnd.randint(0, 25))
+
+    page = Page(rnd, family, size, paper, ink)
+    italic_flags = rnd.random() < P_ITALIC_FLAGS_V21
+    if italic_flags:
+        page.flag_shear = rnd.uniform(0.18, 0.32)
+    photo = rnd.random() < P_PHOTO_V21
+    _draw_header(page, rnd, rid, age, sex)
+    if v2_layout:
+        _draw_body_v2(page, rnd, layout, header, cells)
+    else:
+        _draw_body(page, rnd, layout, rows)
+    _draw_footer(page)
+    if page.y > PAGE_H - MARGIN:
+        raise RuntimeError(f"{rid}: content overflows the page")
+
+    img, deg = (photo_degrade if photo else degrade)(page.img, rnd, nrng, paper)
+    truth = {
+        "id": rid,
+        "seed": rseed,
+        "synthetic": True,
+        "generator": "v2.1",
+        "photo": photo,
+        "italic_flags": italic_flags,
+        "patient": {"age": age, "sex": sex},
+        "layout": layout,
+        "font": family,
+        "font_size": size,
+        "unit_system": system,
+        "decimal_comma": decimal_comma,
+        "degradation": deg,
+        "rows": [r.to_json() for r in rows if r.analyte != DISTRACTOR],
+        "distractor_rows": [r.printed_name for r in rows if r.analyte == DISTRACTOR],
+    }
+    return img, truth, deg["jpeg_quality"]
+
+
+def split_ids_v21(n_total: int = N_TOTAL_V21, n_dev: int = N_DEV_V21, seed: int = SEED_V21) -> dict[str, str]:
+    order = random.Random(seed).sample(range(n_total), n_total)
+    return {f"syn21_{i:03d}": ("dev" if pos < n_dev else "test") for pos, i in enumerate(order)}
+
+
 GENERATORS = {
     "v1": (generate_report, split_ids, SEED, N_TOTAL, N_DEV, DEFAULT_OUT, EXPECTED_MANIFEST),
     "v2": (generate_report_v2, split_ids_v2, SEED_V2, N_TOTAL_V2, N_DEV_V2, DEFAULT_OUT_V2, EXPECTED_MANIFEST_V2),
+    "v21": (generate_report_v21, split_ids_v21, SEED_V21, N_TOTAL_V21, N_DEV_V21, DEFAULT_OUT_V21,
+            EXPECTED_MANIFEST_V21),
 }
 
 
@@ -746,7 +1207,7 @@ def encode_jpeg(img: Image.Image, quality: int) -> bytes:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", choices=list(GENERATORS), default="v1",
-                    help="v1 layouts (eval/data/) or v2 layouts (eval/data_v2/)")
+                    help="v1 layouts (eval/data/), v2 layouts (eval/data_v2/) or v2.1 tests (eval/data_v21/)")
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--n", type=int, default=None)

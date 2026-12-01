@@ -132,12 +132,126 @@ TEXTS: dict[str, dict[str, str]] = {
         "low": "Your result is below the reference range.",
         "high": "Your result is above the reference range.",
     },
+    # --- v2.1 ---
+    "sodium": {
+        "what": "Sodium is a salt in the blood that helps control the balance of water in the body.",
+        "low": "Your result is below the reference range, meaning there was less sodium in your blood than usual.",
+        "high": "Your result is above the reference range, meaning there was more sodium in your blood than usual. "
+                "It can change with how much fluid the body holds.",
+    },
+    "potassium": {
+        "what": "Potassium is a salt in the blood that nerves and muscles, including the heart, need to work.",
+        "low": "Your result is below the reference range, meaning there was less potassium in your blood than usual.",
+        "high": "Your result is above the reference range. Potassium can read falsely high if the blood sample "
+                "was handled roughly or waited a long time before testing.",
+    },
+    "chloride": {
+        "what": "Chloride is a salt in the blood that works together with sodium to balance body fluids.",
+        "low": "Your result is below the reference range.",
+        "high": "Your result is above the reference range.",
+    },
+    "calcium": {
+        "what": "Calcium in the blood is needed for bones, muscles and nerves. This is total calcium.",
+        "low": "Your result is below the reference range. Total calcium partly depends on the protein albumin "
+               "in your blood, so it is often read together with other results.",
+        "high": "Your result is above the reference range, meaning there was more calcium in your blood than usual.",
+    },
+    "magnesium": {
+        "what": "Magnesium is a mineral the body needs for muscles, nerves and energy.",
+        "low": "Your result is below the reference range.",
+        "high": "Your result is above the reference range.",
+    },
+    "vitamin_d": {
+        "what": "This test (25-OH vitamin D) shows how much vitamin D your body has available. "
+                "Cut-offs differ between guidelines; ClearLab uses 30 to 60 ng/mL (ABIM).",
+        "low": "Your result is below this range. Vitamin D levels are often lower in winter and with little sunlight.",
+        "high": "Your result is above this range.",
+    },
+    "vitamin_b12": {
+        "what": "Vitamin B12 is needed to make red blood cells and to keep nerves healthy.",
+        "low": "Your result is below the reference range, meaning there was less vitamin B12 in your blood than usual.",
+        "high": "Your result is above the reference range.",
+    },
+    "folate": {
+        "what": "Folate is a B vitamin needed to make new cells, including red blood cells.",
+        "low": "Your result is below the reference range. Serum folate mostly reflects the folate in recent meals.",
+        "high": "Your result is above the reference range. Serum folate reflects recent intake, "
+                "including fortified foods.",
+    },
+    "crp": {
+        "what": "C-reactive protein (CRP) is a protein the liver releases when there is inflammation in the body.",
+        "low": "Your result is below the reference range.",
+        "high": "Your result is above the reference range. CRP can rise for many reasons and often goes back "
+                "down within days.",
+    },
+    "hs_crp": {
+        "what": "High-sensitivity CRP (hs-CRP) measures low levels of C-reactive protein, a sign of inflammation. "
+                "Labs often group results as below 1.0, 1.0 to 3.0, and above 3.0 mg/L.",
+        "low": "Your result is below the reference range.",
+        "high": "Your result is above 3.0 mg/L, the highest of these groups. A single hs-CRP value can be raised "
+                "for a short time for many reasons.",
+    },
+    "estradiol": {
+        "what": "Estradiol is the main form of estrogen, a sex hormone.",
+        "low": "Your result is below the range printed by your lab.",
+        "high": "Your result is above the range printed by your lab.",
+    },
+    "lh": {
+        "what": "LH (luteinizing hormone) is a hormone from the pituitary gland that controls the ovaries or testes.",
+        "low": "Your result is below the range printed by your lab.",
+        "high": "Your result is above the range printed by your lab.",
+    },
+    "fsh": {
+        "what": "FSH (follicle-stimulating hormone) is a hormone from the pituitary gland that controls the ovaries or testes.",
+        "low": "Your result is below the range printed by your lab.",
+        "high": "Your result is above the range printed by your lab.",
+    },
+    "progesterone": {
+        "what": "Progesterone is a sex hormone that changes during the menstrual cycle and in pregnancy.",
+        "low": "Your result is below the range printed by your lab.",
+        "high": "Your result is above the range printed by your lab.",
+    },
+    "prolactin": {
+        "what": "Prolactin is a hormone from the pituitary gland, best known for its role in making breast milk.",
+        "low": "Your result is below the range printed by your lab.",
+        "high": "Your result is above the range printed by your lab.",
+    },
 }
 
 CHECK_TEXT = (
     "We could not read this value with confidence from the photo. "
     "Please compare it with your printed report before relying on it."
 )
+
+
+# Results that are read but never compared with a range (status Check, whatever the value).
+HORMONE_TEXT = (
+    "Its usual range depends on the phase of the menstrual cycle, on pregnancy and on menopause, "
+    "and is different for men, so ClearLab does not compare this value with a range. "
+    "Your doctor can tell you which range applies to you."
+)
+CRP_UNCLEAR_TEXT = (
+    "The report does not make clear whether this is a standard CRP test or a high-sensitivity CRP "
+    "(hs-CRP) test. They use different ranges, so ClearLab did not compare this value. Your printed "
+    "report or your doctor can tell you which test it is."
+)
+
+
+def context_note(analyte: str, reason: str, reading_uncertain: bool = False) -> str:
+    """Note for a result marked Check because its range depends on context, not on the reading.
+
+    ``reason`` is "hormone" or "crp_unclear". When the reading itself was also uncertain, the
+    usual request to compare with the printed report is added.
+    """
+    if reason == "hormone":
+        text = f"{TEXTS[analyte]['what']} {HORMONE_TEXT}"
+    elif reason == "crp_unclear":
+        text = CRP_UNCLEAR_TEXT
+    else:
+        raise ValueError(f"Unknown reason {reason!r}")
+    if reading_uncertain:
+        text += " " + CHECK_TEXT.replace("this value", "the value")
+    return text
 
 
 def explain(analyte: str, status: str) -> str:

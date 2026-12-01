@@ -3,7 +3,7 @@ import math
 import pytest
 
 from clearlab import reference
-from clearlab.analytes import ANALYTES
+from clearlab.analytes import ANALYTES, CONTEXT_DEPENDENT
 from clearlab.reference import classify, format_range, load_ranges, select_range
 
 
@@ -15,12 +15,28 @@ def test_table_loads_and_every_row_cites_a_source():
         assert r.unit == ANALYTES[r.analyte].canonical_unit
 
 
-@pytest.mark.parametrize("key", sorted(ANALYTES))
+@pytest.mark.parametrize("key", sorted(set(ANALYTES) - CONTEXT_DEPENDENT))
 @pytest.mark.parametrize("sex", ["female", "male"])
 def test_every_analyte_has_an_adult_range_for_both_sexes(key, sex):
     rr = select_range(key, 40, sex)
     assert rr is not None
     assert rr.sex in ("any", sex)
+
+
+@pytest.mark.parametrize("key", sorted(CONTEXT_DEPENDENT))
+def test_sex_hormones_have_no_range(key):
+    # Their range depends on cycle phase, pregnancy or menopause: never compared (always Check).
+    assert select_range(key, 40, "female") is None and select_range(key, 40, "male") is None
+
+
+def test_v21_ranges_cite_abim():
+    for key, lo, hi in [("sodium", 136, 145), ("potassium", 3.5, 5.0), ("chloride", 98, 106),
+                        ("calcium", 8.6, 10.2), ("magnesium", 1.6, 2.6), ("vitamin_d", 30, 60),
+                        ("vitamin_b12", 200, 800), ("folate", 1.8, 9.0), ("crp", None, 8),
+                        ("hs_crp", None, 3.0), ("ft4", 0.8, 1.8)]:
+        rr = select_range(key, 40, "female")
+        assert (rr.low, rr.high) == (lo, hi), key
+        assert "ABIM" in rr.source and rr.source_url.startswith("https://www.abim.org/")
 
 
 def test_sex_specific_ranges():
@@ -82,7 +98,7 @@ HEADER = "analyte,sex,age_min,age_max,low,high,high_exclusive,unit,source,source
 @pytest.mark.parametrize("row, msg", [
     ("glucose,any,18,,70,99,0,mg/dL,,,missing source", "cite a source"),
     ("glucose,any,18,,70,99,0,mmol/L,S,https://x,wrong unit", "canonical unit"),
-    ("sodium,any,18,,135,145,0,mmol/L,S,https://x,unknown", "unknown analyte"),
+    ("amylase,any,18,,30,110,0,U/L,S,https://x,unknown", "unknown analyte"),
     ("glucose,other,18,,70,99,0,mg/dL,S,https://x,bad sex", "bad sex"),
     ("glucose,any,18,,99,70,0,mg/dL,S,https://x,inverted", "low must be below high"),
     ("glucose,any,18,,,,0,mg/dL,S,https://x,no limits", "low or a high"),

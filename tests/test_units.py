@@ -83,7 +83,7 @@ def test_unsupported_units_raise(key, unit):
 
 def test_unknown_analyte_raises():
     with pytest.raises(UnitError):
-        to_canonical("sodium", 140, "mmol/L")
+        to_canonical("amylase", 40, "U/L")
 
 
 def test_every_analyte_has_specs_with_canonical_first():

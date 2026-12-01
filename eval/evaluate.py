@@ -11,14 +11,19 @@ Usage (from the repo root, after `python -m eval.generate --check` and
 
 Splits:
     dev, test               v1 synthetic layouts (eval/data/)
+    dev21, test21           v2.1 synthetic reports with the v2.1 analytes (eval/data_v21/)
     dev2, test2             v2 synthetic layouts (eval/data_v2/)
     external-dev            14 public sample reports (eval/external/), used for v2 development
     external-test           fresh public sample reports (eval/external_test/), never used for
                             development; ground truth written before the pipeline ran on them
 
 Held-out splits must not be used while developing or tuning, so they only run with --final.
-Results are written to eval/results/v2/<split>.json and merged into eval/results_v2.json.
-The v1 results (eval/results/*.json, eval/results.json) are kept as frozen at eval-freeze.
+Results are written to eval/results/v21/<split>.json and merged into eval/results_v21.json.
+The v1 results (eval/results/*.json, eval/results.json) are frozen at eval-freeze and the v2
+results (eval/results/v2/, eval/results_v2.json) at eval-freeze-v2; this script never writes them.
+
+Splits made before v2.1 only label the 23 v2 tests, so on them the rows ClearLab outputs for a
+v2.1 test (sodium, CRP, ...) are not scored (they would otherwise count as spurious).
 
 Metrics (one predicted row per analyte, matched to ground truth by analyte):
     name / value / unit accuracy  share of ground-truth rows whose field was read correctly
@@ -29,6 +34,9 @@ Metrics (one predicted row per analyte, matched to ground truth by analyte):
     false-reassurance rate        abnormal rows labelled Normal
     errors caught by Check        rows with a wrong value/unit/test (incl. spurious rows) marked Check
     check rate on correct rows    correctly read rows still marked Check (cost of caution)
+    required Check honored        (v2.1) rows that must be Check whatever their value (sex hormones,
+                                   a CRP that does not say whether it is hs-CRP) and were; these rows
+                                   count in neither the abnormal nor the normal rows
 """
 
 from __future__ import annotations
@@ -45,14 +53,22 @@ from clearlab.pipeline import CHECK, DEFAULT_OPTIONS, Options, analyze
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
-RESULTS = HERE / "results" / "v2"
+RESULTS = HERE / "results" / "v21"
+COMBINED = HERE / "results_v21.json"
 SPLIT_DIRS = {
     "dev": DATA / "dev", "test": DATA / "test",
     "dev2": HERE / "data_v2" / "dev", "test2": HERE / "data_v2" / "test",
     "external-dev": HERE / "external" / "reports",
     "external-test": HERE / "external_test" / "reports",
+    "dev21": HERE / "data_v21" / "dev", "test21": HERE / "data_v21" / "test",
 }
-HELD_OUT = ("test", "test2", "external-test")
+HELD_OUT = ("test", "test2", "external-test", "test21")
+V21_SPLITS = ("dev21", "test21")
+# The tests labelled in the splits made before v2.1.
+V2_ANALYTES = frozenset({
+    "hemoglobin", "hematocrit", "rbc", "wbc", "platelets", "mcv", "ferritin", "iron", "glucose",
+    "hba1c", "total_cholesterol", "ldl", "hdl", "triglycerides", "creatinine", "bun", "urea",
+    "alt", "ast", "ggt", "bilirubin", "tsh", "ft4"})
 
 CONFIGS: dict[str, Options] = {
     # Full pipeline.
@@ -77,12 +93,13 @@ def _same_unit(key: str, pred: str | None, truth: str) -> bool:
     return all(_same(units.to_canonical(key, x, pred), units.to_canonical(key, x, truth)) for x in (1.0, 10.0))
 
 
-def score_report(truth: dict, results: list[dict]) -> dict:
-    """Per-report counts."""
-    pred = {r["analyte"]: r for r in results}
+def score_report(truth: dict, results: list[dict], scored: frozenset[str] | None = None) -> dict:
+    """Per-report counts. ``scored``: only these analytes are scored (None: all)."""
+    pred = {r["analyte"]: r for r in results if scored is None or r["analyte"] in scored}
     c = dict.fromkeys(("rows", "name", "value", "unit", "all_fields", "abnormal", "abn_correct",
                        "abn_flagged", "abn_reassured", "errors", "errors_checked", "correct",
-                       "correct_checked", "spurious", "normal", "normal_ok"), 0)
+                       "correct_checked", "spurious", "normal", "normal_ok", "must_check",
+                       "must_check_ok"), 0)
     truth_keys = set()
     for t in truth["rows"]:
         key = t["analyte"]
@@ -90,8 +107,10 @@ def score_report(truth: dict, results: list[dict]) -> dict:
         c["rows"] += 1
         p = pred.get(key)
         abnormal = t["status"] in ("low", "high")
+        must_check = t["status"] == CHECK
         c["abnormal"] += abnormal
-        c["normal"] += not abnormal
+        c["must_check"] += must_check
+        c["normal"] += not abnormal and not must_check
         if p is None:
             if abnormal:
                 pass  # missed: neither detected nor reassured
@@ -108,6 +127,8 @@ def score_report(truth: dict, results: list[dict]) -> dict:
             c["abn_correct"] += p["status"] == t["status"]
             c["abn_flagged"] += p["status"] in ("low", "high", CHECK)
             c["abn_reassured"] += p["status"] == "ok"
+        elif must_check:
+            c["must_check_ok"] += p["status"] == CHECK
         else:
             c["normal_ok"] += p["status"] == "ok"
         if fields_ok:
@@ -140,11 +161,13 @@ def wilson(k: int, n: int, z: float = Z95) -> list[float] | None:
 def denominators(s: dict) -> dict[str, int]:
     """Denominator of each proportion in a summary (also works on the frozen v1 summaries)."""
     rows, abn = s["rows"], s["abnormal_rows"]
+    must = s.get("required_check_rows", 0)
     correct = round((s["row_accuracy_all_fields"] or 0) * rows)
     return {"name_accuracy": rows, "value_accuracy": rows, "unit_accuracy": rows,
             "row_accuracy_all_fields": rows, "abnormal_sensitivity": abn, "abnormal_flagged": abn,
-            "false_reassurance_rate": abn, "normal_specificity": rows - abn,
-            "errors_caught_by_check": s["error_rows"], "check_rate_on_correct_rows": correct}
+            "false_reassurance_rate": abn, "normal_specificity": rows - abn - must,
+            "errors_caught_by_check": s["error_rows"], "check_rate_on_correct_rows": correct,
+            "required_check_honored": must}
 
 
 def ci95(s: dict) -> dict[str, dict]:
@@ -186,15 +209,22 @@ def _summary(tot: dict, reports: int, div) -> dict:
         "spurious_rows": tot["spurious"],
         "errors_caught_by_check": div(tot["errors_checked"], tot["errors"]),
         "check_rate_on_correct_rows": div(tot["correct_checked"], tot["correct"]),
+        "required_check_rows": tot["must_check"],
+        "required_check_honored": div(tot["must_check_ok"], tot["must_check"]),
     }
 
 
-def _run_one(args: tuple[str, str]) -> tuple[str, dict, list[dict]]:
-    path, config = args
+def scored_analytes(split: str) -> frozenset[str] | None:
+    """Analytes scored on a split: the splits made before v2.1 only label the v2 tests."""
+    return None if split in V21_SPLITS else V2_ANALYTES
+
+
+def _run_one(args: tuple[str, str, str]) -> tuple[str, dict, list[dict]]:
+    path, config, split = args
     truth = json.loads(truth_path(Path(path)).read_text(encoding="utf-8"))
     p = truth["patient"]
     results = analyze(path, p.get("age"), p.get("sex"), CONFIGS[config])
-    return truth.get("id", Path(path).stem), score_report(truth, results), results
+    return truth.get("id", Path(path).stem), score_report(truth, results, scored_analytes(split)), results
 
 
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".pdf")
@@ -220,11 +250,13 @@ def evaluate(split: str, config: str, workers: int | None = None) -> tuple[dict,
         hint = {"external-dev": "run: python -m eval.external.fetch",
                 "external-test": "run: python -m eval.external.fetch --set test",
                 "dev2": "run: python -m eval.generate --set v2 --check",
-                "test2": "run: python -m eval.generate --set v2 --check"}.get(
+                "test2": "run: python -m eval.generate --set v2 --check",
+                "dev21": "run: python -m eval.generate --set v21 --check",
+                "test21": "run: python -m eval.generate --set v21 --check"}.get(
                     split, "run: python -m eval.generate --check")
         raise SystemExit(f"No labelled images in {folder} ({hint})")
     with ProcessPoolExecutor(max_workers=workers) as ex:
-        out = list(ex.map(_run_one, [(str(p), config) for p in images]))
+        out = list(ex.map(_run_one, [(str(p), config, split) for p in images]))
     per_report = {rid: {"counts": c, "results": r} for rid, c, r in out}
     return summarize([c for _, c, _ in out]), per_report
 
@@ -238,6 +270,7 @@ ROWS = [
     ("Normal rows labelled Normal", "normal_specificity"),
     ("Errors caught by Check", "errors_caught_by_check"),
     ("Check rate on correctly read rows", "check_rate_on_correct_rows"),
+    ("Required Check honored (sex hormones, unclear CRP)", "required_check_honored"),
 ]
 
 
@@ -262,12 +295,13 @@ def markdown_table(summaries: dict[str, dict]) -> str:
 
 
 def ci_tables(configs: tuple[str, ...] = ("full", "baseline")) -> str:
-    """README tables with 95% Wilson intervals for every split, v1 (eval-freeze) and v2.
+    """README tables with 95% Wilson intervals for every split: v1, v2 and v2.1.
 
     Reads the saved results only; runs nothing.
     """
     parts = []
-    for title, path in (("v1 (eval-freeze)", HERE / "results.json"), ("v2", HERE / "results_v2.json")):
+    for title, path in (("v1 (eval-freeze)", HERE / "results.json"), ("v2", HERE / "results_v2.json"),
+                        ("v2.1", COMBINED)):
         if not path.exists():
             continue
         splits = json.loads(path.read_text(encoding="utf-8"))["splits"]
@@ -278,7 +312,7 @@ def ci_tables(configs: tuple[str, ...] = ("full", "baseline")) -> str:
 
 
 def write_combined() -> Path:
-    """Merge every eval/results/v2/<split>.json into eval/results_v2.json, with run metadata."""
+    """Merge every eval/results/v21/<split>.json into eval/results_v21.json, with run metadata."""
     import subprocess
 
     import pytesseract
@@ -300,7 +334,7 @@ def write_combined() -> Path:
         f = RESULTS / f"{split}.json"
         if f.exists():
             combined["splits"][split] = json.loads(f.read_text(encoding="utf-8"))["summary"]
-    out = HERE / "results_v2.json"
+    out = COMBINED
     out.write_text(json.dumps(combined, indent=2) + "\n", encoding="utf-8")
     return out
 
@@ -313,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--final", action="store_true", help="required to run on the held-out test split")
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--ci-table", action="store_true",
-                    help="print the saved v1 and v2 results with 95%% Wilson intervals (runs nothing)")
+                    help="print the saved v1, v2 and v2.1 results with 95%% Wilson intervals (runs nothing)")
     args = ap.parse_args(argv)
     if args.ci_table:
         sys.stdout.reconfigure(encoding="utf-8")

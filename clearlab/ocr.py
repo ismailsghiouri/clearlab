@@ -10,8 +10,10 @@ clearlab.parse.
 
 from __future__ import annotations
 
+import html
 import io
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +52,15 @@ class OcrUnavailable(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Char:
+    """One recognised character (v2.1): its confidence and the LSTM's other candidates."""
+
+    text: str
+    conf: float  # 0-100
+    alternatives: tuple[tuple[str, float], ...] = ()  # (character, confidence 0-100), best first
+
+
+@dataclass(frozen=True)
 class Word:
     text: str
     conf: float  # Tesseract word confidence, 0-100
@@ -57,6 +68,8 @@ class Word:
     top: int
     width: int
     height: int
+    # Per-character confidences (v2.1), when they line up one-to-one with ``text``; else empty.
+    chars: tuple[Char, ...] = ()
 
     @property
     def right(self) -> int:
@@ -274,21 +287,90 @@ def remove_leader_dots(binary: np.ndarray, text_h: float, min_run: int = 4) -> i
 
 # --------------------------------------------------------------------------- OCR
 
-def run_tesseract(img: np.ndarray, config: str = TESSERACT_CONFIG) -> list[Word]:
+# Per-character output (v2.1): hOCR with character boxes and the LSTM's candidate characters.
+# It is written by the same Tesseract run as the TSV words, so the words themselves do not change.
+CHAR_CONFIG = "-c hocr_char_boxes=1 -c lstm_choice_mode=2"
+
+
+def run_tesseract(img: np.ndarray, config: str = TESSERACT_CONFIG, chars: bool = True) -> list[Word]:
+    """Words with Tesseract's confidence; with ``chars``, also per-character confidences."""
     try:
-        data = pytesseract.image_to_data(img, lang=LANG, config=config,
-                                         output_type=pytesseract.Output.DICT)
+        if chars:
+            tsv, hocr = _tesseract_tsv_and_hocr(img, config)
+            data = pytesseract.pytesseract.file_to_dict(tsv, "\t", -1)
+        else:
+            hocr = ""
+            data = pytesseract.image_to_data(img, lang=LANG, config=config,
+                                             output_type=pytesseract.Output.DICT)
     except pytesseract.TesseractNotFoundError as e:
         raise OcrUnavailable("Tesseract is not installed or not on PATH") from e
+    char_info = parse_hocr_chars(hocr) if hocr else {}
     words = []
     for i, text in enumerate(data["text"]):
-        text = (text or "").strip()
+        text = (str(text) if text is not None else "").strip()
         conf = float(data["conf"][i])
         if not text or conf < 0:
             continue
-        words.append(Word(text, conf, int(data["left"][i]), int(data["top"][i]),
-                          int(data["width"][i]), int(data["height"][i])))
+        box = (int(data["left"][i]), int(data["top"][i]), int(data["width"][i]), int(data["height"][i]))
+        cs = char_info.get(box, ())
+        if "".join(c.text for c in cs) != text:
+            cs = ()
+        words.append(Word(text, conf, *box, chars=cs))
     return words
+
+
+def _tesseract_tsv_and_hocr(img: np.ndarray, config: str) -> tuple[str, str]:
+    """Run Tesseract once and return its TSV and hOCR outputs."""
+    import subprocess
+    import tempfile
+
+    cmd = pytesseract.pytesseract.tesseract_cmd
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "in.png")
+        Image.fromarray(img).save(src)
+        base = os.path.join(tmp, "out")
+        args = [cmd, src, base, "-l", LANG, *config.split(), *CHAR_CONFIG.split(), "tsv", "hocr"]
+        try:
+            proc = subprocess.run(args, capture_output=True,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except FileNotFoundError as e:
+            raise pytesseract.TesseractNotFoundError() from e
+        if proc.returncode != 0:
+            raise pytesseract.TesseractError(proc.returncode, proc.stderr.decode("utf-8", "replace"))
+        with open(base + ".tsv", encoding="utf-8") as f:
+            tsv = f.read()
+        with open(base + ".hocr", encoding="utf-8") as f:
+            hocr = f.read()
+    return tsv, hocr
+
+
+_HOCR_WORD = re.compile(r"<span class='ocrx_word'[^>]*title='bbox (\d+) (\d+) (\d+) (\d+);[^']*'>")
+_HOCR_CHAR = re.compile(r"<span class='ocrx_cinfo' title='x_bboxes [^;]*; x_conf ([\d.]+)'>(.*?)</span>")
+_HOCR_CHOICE = re.compile(r"<span class='ocrx_cinfo' id='choice_[^']*' title='x_confs ([\d.]+)'>(.*?)</span>")
+_HOCR_CHOICES_START = "<span class='ocrx_cinfo' id='lstm_choices_"
+
+
+def parse_hocr_chars(hocr: str) -> dict[tuple[int, int, int, int], tuple[Char, ...]]:
+    """Per-character confidences and candidates from hOCR, keyed by word box (left, top, w, h)."""
+    out: dict[tuple[int, int, int, int], tuple[Char, ...]] = {}
+    starts = [(m.start(), m) for m in _HOCR_WORD.finditer(hocr)]
+    for n, (pos, m) in enumerate(starts):
+        end = starts[n + 1][0] if n + 1 < len(starts) else len(hocr)
+        body = hocr[m.end():end]
+        x0, y0, x1, y1 = map(int, m.groups())
+        chars: list[Char] = []
+        # Each character span is followed by its own block of LSTM choices (if any).
+        pieces = list(_HOCR_CHAR.finditer(body))
+        for k, cm in enumerate(pieces):
+            stop = pieces[k + 1].start() if k + 1 < len(pieces) else len(body)
+            block = body[cm.end():stop]
+            alts: tuple[tuple[str, float], ...] = ()
+            if _HOCR_CHOICES_START in block:
+                alts = tuple(sorted(((html.unescape(t), float(c)) for c, t in _HOCR_CHOICE.findall(block)),
+                                    key=lambda a: -a[1]))
+            chars.append(Char(html.unescape(cm.group(2)), float(cm.group(1)), alts))
+        out[(x0, y0, x1 - x0, y1 - y0)] = tuple(chars)
+    return out
 
 
 def read_words(source, p: Preprocess = DEFAULT_PREPROCESS) -> OcrResult:

@@ -83,7 +83,7 @@ def test_split_is_fixed_and_disjoint():
 
 def test_unit_systems_and_spellings_are_valid():
     for system in gen.UNIT_SYSTEMS.values():
-        assert set(system) == set(ANALYTES)
+        assert set(system) == set(gen.V1_SYNONYMS)
         for key, opts in system.items():
             for u in opts:
                 assert units.is_supported(key, u), (key, u)
@@ -137,3 +137,48 @@ def test_v2_ground_truth_is_self_consistent(reports_v2):
 def test_v1_reports_have_no_v2_fields(reports):
     for _, truth, _ in reports.values():
         assert all("flag_text" not in r for r in truth["rows"])
+
+
+@pytest.fixture(scope="module")
+def reports_v21():
+    return {i: gen.generate_report_v21(i) for i in range(10)}
+
+
+def test_v21_generation_is_deterministic_and_separate(reports_v21):
+    img, truth, q = gen.generate_report_v21(4)
+    img0, truth0, q0 = reports_v21[4]
+    assert truth == truth0 and gen.encode_jpeg(img, q) == gen.encode_jpeg(img0, q0)
+    assert truth["id"].startswith("syn21_") and gen.SEED_V21 not in (gen.SEED, gen.SEED_V2)
+    ids = set(gen.split_ids_v21())
+    assert ids.isdisjoint(gen.split_ids()) and ids.isdisjoint(gen.split_ids_v2())
+
+
+def test_v21_unit_systems_are_valid():
+    for system in gen.UNIT_SYSTEMS_V21.values():
+        for key, opts in system.items():
+            for u in opts:
+                assert units.is_supported(key, u), (key, u)
+    for unit, spellings in gen.UNIT_SPELLINGS_V21.items():
+        for s in spellings:
+            assert units.normalize_unit(s) == units.normalize_unit(unit)
+
+
+def test_v21_ground_truth_is_self_consistent(reports_v21):
+    from clearlab.analytes import CONTEXT_DEPENDENT
+    from clearlab.parse import Token, match_name
+
+    for _, truth, _ in reports_v21.values():
+        p = truth["patient"]
+        for r in truth["rows"]:
+            key = r["analyte"]
+            matched = match_name([Token(t, 95) for t in r["printed_name"].split()])[0]
+            # A bare "CRP" printed name is only resolved to hs-CRP by its printed range.
+            assert matched == key or (matched == "crp" and key == "hs_crp")
+            assert _parse(r["value_text"], truth["decimal_comma"]) == pytest.approx(r["value"])
+            assert units.resolve_unit(key, r["unit_text"]) == units.resolve_unit(key, r["unit"])
+            if key in CONTEXT_DEPENDENT or (key == "crp" and not r["range_text"]):
+                assert r["status"] == "check" and r["flag"] == ""
+            else:
+                assert classify(r["canonical_value"], select_range(key, p["age"], p["sex"])) == r["status"]
+        for name in truth["distractor_rows"]:
+            assert match_name([Token(t, 95) for t in name.split()])[0] is None

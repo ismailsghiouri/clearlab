@@ -3,12 +3,14 @@ import pytest
 from clearlab import analytes
 from clearlab.analytes import ANALYTES, lookup, normalize_name
 
-EXPECTED_CATEGORIES = {"CBC", "Iron", "Glucose", "Lipids", "Kidney", "Liver", "Thyroid"}
+EXPECTED_CATEGORIES = {"CBC", "Iron", "Glucose", "Lipids", "Kidney", "Liver", "Thyroid",
+                       "Electrolytes", "Minerals", "Vitamins", "Inflammation", "Sex hormones"}
 
 
-def test_about_twenty_analytes_covering_all_panels():
-    assert 18 <= len(ANALYTES) <= 25
+def test_analytes_cover_all_panels():
+    assert len(ANALYTES) == 38  # 23 in v2, 15 added in v2.1
     assert {a.category for a in ANALYTES.values()} == EXPECTED_CATEGORIES
+    assert analytes.CONTEXT_DEPENDENT == {a.key for a in ANALYTES.values() if a.category == "Sex hormones"}
 
 
 def test_every_analyte_has_canonical_unit_and_synonyms():
@@ -49,7 +51,7 @@ def test_lookup_synonyms(text, key):
     assert a is not None and a.key == key
 
 
-@pytest.mark.parametrize("text", ["", "Sodium", "Vitamin D", "Hemoglobin X"])
+@pytest.mark.parametrize("text", ["", "Amylase", "Vitamin K", "Hemoglobin X"])
 def test_lookup_unknown_returns_none(text):
     assert lookup(text) is None
 

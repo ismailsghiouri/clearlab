@@ -16,17 +16,21 @@ A row is marked "check" (never guessed) when:
   * the value is far outside the range (>5x the upper limit or <1/5 of the lower) but would
     fall within or near it with the decimal point moved one place;
   * the lab's printed H/L flag (or its absence, on a report that prints flags) disagrees with
-    the computed status.
+    the computed status;
+  * (v2.1) the test is a sex hormone (estradiol, LH, FSH, progesterone, prolactin), whose range
+    depends on the menstrual cycle phase, pregnancy or menopause: always Check, never compared;
+  * (v2.1) a CRP whose printed name does not say high-sensitivity and whose printed range does
+    not tell standard CRP from hs-CRP.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from clearlab import units
-from clearlab.analytes import ANALYTES
-from clearlab.explain import explain
+from clearlab.analytes import ANALYTES, CONTEXT_DEPENDENT
+from clearlab.explain import context_note, explain
 from clearlab.ocr import DEFAULT_PREPROCESS, Preprocess, read_words
 from clearlab.parse import ParsedRow, parse_words
 from clearlab.questions import questions_for  # re-exported; UI text, not analysis
@@ -54,7 +58,18 @@ PLAUSIBLE_LIMITS: dict[str, tuple[float, float]] = {
     "creatinine": (0.05, 25.0), "bun": (1.0, 300.0), "urea": (0.3, 100.0),
     "alt": (1.0, 20000.0), "ast": (1.0, 20000.0), "ggt": (1.0, 5000.0), "bilirubin": (0.05, 50.0),
     "tsh": (0.001, 500.0), "ft4": (0.05, 10.0),
+    # v2.1
+    "sodium": (100.0, 185.0), "potassium": (1.0, 10.0), "chloride": (60.0, 140.0),
+    "calcium": (3.0, 18.0), "magnesium": (0.3, 8.0),
+    "vitamin_d": (1.0, 250.0), "vitamin_b12": (20.0, 10000.0), "folate": (0.3, 100.0),
+    "crp": (0.01, 600.0), "hs_crp": (0.01, 600.0),
+    "estradiol": (1.0, 60000.0), "lh": (0.02, 300.0), "fsh": (0.02, 300.0),
+    "progesterone": (0.01, 500.0), "prolactin": (0.2, 10000.0),
 }
+# A bare "CRP": a printed upper limit at or below this (mg/L) means high-sensitivity CRP ...
+CRP_HS_MAX_LIMIT = 3.0
+# ... and at or above this, standard CRP (labs print about 5 to 10 mg/L). In between: unclear.
+CRP_STANDARD_MIN_LIMIT = 5.0
 # Decimal-shift guard: a value this many times beyond a range limit, which would fall within
 # (or near) the range if its decimal point moved one place, is marked "check": a lost or
 # misread decimal point ("7.9" read as "79") is a common OCR error.
@@ -88,6 +103,26 @@ class Options:
 
 
 DEFAULT_OPTIONS = Options()
+
+
+HORMONE_REASON = "range depends on cycle phase, pregnancy or menopause"
+CRP_UNCLEAR_REASON = "not clear whether standard CRP or hs-CRP"
+
+
+def crp_kind(row: ParsedRow) -> str | None:
+    """For a row named plain "CRP": "hs_crp" or "crp" from the lab's printed range, or None.
+
+    The printed name already decided rows that say high-sensitivity (clearlab/parse.py). Only a
+    confidently read printed upper limit can tell the two tests apart; otherwise it is unclear.
+    """
+    if row.unit is None or row.range_high is None or row.range_conf < RANGE_CONF_MIN:
+        return None
+    limit = units.to_canonical("crp", row.range_high, row.unit)
+    if limit <= CRP_HS_MAX_LIMIT:
+        return "hs_crp"
+    if limit >= CRP_STANDARD_MIN_LIMIT:
+        return "crp"
+    return None
 
 
 def _printed_range(row: ParsedRow, unit: str, cited: ReferenceRange | None) -> ReferenceRange | None:
@@ -199,6 +234,18 @@ def evaluate_row(row: ParsedRow, age: float | None, sex: str | None,
     ``flag_column`` says the report prints flags (some row has H, L or an explicit "Normal"),
     so a row without a flag is one the lab considers within its range.
     """
+    context = None  # "hormone" or "crp_unclear": marked Check whatever the value
+    if row.analyte == "crp":
+        kind = crp_kind(row)
+        if kind == "hs_crp":
+            row = replace(row, analyte="hs_crp")
+        elif kind is None:
+            context = "crp_unclear"
+    elif row.analyte in CONTEXT_DEPENDENT:
+        context = "hormone"
+    if context is not None:
+        return _context_result(row, context)
+
     a = ANALYTES[row.analyte]
     issues = reading_issues(row)
     unit = row.unit
@@ -277,6 +324,41 @@ def evaluate_row(row: ParsedRow, age: float | None, sex: str | None,
                                CITED_SOURCE: "ABIM reference range (2026)"}.get(source, "No range applied"),
         "source_url": rr.source_url if rr is not None else "",
         "check_reasons": reasons,
+    }
+
+
+def _context_result(row: ParsedRow, context: str) -> dict:
+    """Result for a test that is read but not compared with any range (always Check)."""
+    a = ANALYTES[row.analyte]
+    issues = reading_issues(row)
+    unit = row.unit
+    canonical = (units.to_canonical(row.analyte, row.value, unit)
+                 if row.value is not None and unit is not None else None)
+    reason = HORMONE_REASON if context == "hormone" else CRP_UNCLEAR_REASON
+    return {
+        "name": a.name,
+        "value": row.value_text or "?",
+        "unit": unit or row.unit_text,
+        "lo": None,
+        "hi": None,
+        "v": row.value,
+        "range": "No range applied",
+        "status": CHECK,
+        "read": READ_UNCERTAIN if issues else READ_OK,
+        "note": context_note(row.analyte, context, reading_uncertain=bool(issues)),
+        "analyte": row.analyte,
+        "printed_name": row.printed_name,
+        "printed_unit": row.unit_text,
+        "value_conf": row.value_conf,
+        "flag": row.flag,
+        "canonical_value": canonical,
+        "canonical_unit": a.canonical_unit,
+        "computed_status": None,
+        "range_source": None,
+        "range_source_label": "No range applied",
+        "source_url": "",
+        "check_reasons": issues + [reason],
+        "context_check": context,
     }
 
 

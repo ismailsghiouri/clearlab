@@ -58,6 +58,8 @@ _COUNT_E9 = {
 # 1 lakh = 100,000: 1 lakh/mm3 = 10^5/µL = 100 x 10^9/L (platelets on South Asian reports).
 _PLATELETS = {**_COUNT_E9, "lakh/mm3": (100.0, 0.0)}
 _RBC = ("10^12/L", "T/L", "10^6/µL", "M/µL", "million/µL", "10^6/mm3", "M/mm3")
+_MONOVALENT = {"mmol/L": (1.0, 0.0), "mEq/L": (1.0, 0.0)}
+_GONADOTROPIN = ("mIU/mL", "IU/L", "U/L", "mU/mL")
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,33 @@ SPECS: dict[str, UnitSpec] = {
         extra={u: (1.0, 0.0) for u in ("mIU/L", "µIU/mL", "mU/L", "µU/mL")},
     ),
     "ft4": UnitSpec(("ng/dL", "pmol/L"), molar_mass=776.87),
+    # --- v2.1 ---
+    # Monovalent ions: 1 mEq/L = 1 mmol/L.
+    "sodium": UnitSpec(("mmol/L", "mEq/L"), extra=_MONOVALENT),
+    "potassium": UnitSpec(("mmol/L", "mEq/L"), extra=_MONOVALENT),
+    "chloride": UnitSpec(("mmol/L", "mEq/L"), extra=_MONOVALENT),
+    # Divalent ions: 1 mEq/L = 0.5 mmol/L. Calcium 40.078 g/mol: 1 mEq/L = 20.039 mg/L = 2.0039 mg/dL.
+    # Magnesium 24.305 g/mol: 1 mEq/L = 12.1525 mg/L = 1.21525 mg/dL.
+    "calcium": UnitSpec(("mg/dL", "mmol/L", "mg/L", "mEq/L"), molar_mass=40.078,
+                        extra={"mEq/L": (2.0039, 0.0)}),
+    "magnesium": UnitSpec(("mg/dL", "mmol/L", "mg/L", "mEq/L"), molar_mass=24.305,
+                          extra={"mEq/L": (1.21525, 0.0)}),
+    # 25-hydroxyvitamin D3 400.64 g/mol (1 ng/mL = 2.496 nmol/L).
+    "vitamin_d": UnitSpec(("ng/mL", "nmol/L", "µg/L"), molar_mass=400.64),
+    # Cyanocobalamin 1355.37 g/mol (1 pmol/L = 1.355 pg/mL).
+    "vitamin_b12": UnitSpec(("pg/mL", "pmol/L", "ng/L"), molar_mass=1355.37),
+    # Folic acid 441.4 g/mol (1 nmol/L = 0.4414 ng/mL).
+    "folate": UnitSpec(("ng/mL", "nmol/L", "µg/L"), molar_mass=441.4),
+    "crp": UnitSpec(("mg/L", "mg/dL")),
+    "hs_crp": UnitSpec(("mg/L", "mg/dL")),
+    # Sex hormones (always marked Check; units are still converted for display and scoring).
+    "estradiol": UnitSpec(("pg/mL", "pmol/L", "ng/L"), molar_mass=272.38),
+    "lh": UnitSpec(_GONADOTROPIN, extra={u: (1.0, 0.0) for u in _GONADOTROPIN}),
+    "fsh": UnitSpec(_GONADOTROPIN, extra={u: (1.0, 0.0) for u in _GONADOTROPIN}),
+    "progesterone": UnitSpec(("ng/mL", "nmol/L", "µg/L"), molar_mass=314.46),
+    # Prolactin in mIU/L: 1 ng/mL = 21.2 mIU/L (WHO 3rd IS 84/500; the factor varies by assay).
+    "prolactin": UnitSpec(("ng/mL", "µg/L", "mIU/L"),
+                          extra={"ng/mL": (1.0, 0.0), "µg/L": (1.0, 0.0), "mIU/L": (1 / 21.2, 0.0)}),
 }
 
 _SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")

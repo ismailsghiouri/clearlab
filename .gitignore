@@ -21,3 +21,5 @@ eval/results/v2/*_details.json
 # External sample reports that may not be redistributed (see eval/external/README.md)
 eval/external/reports/*.local.*
 eval/external_test/reports/*.local.*
+eval/data_v21/
+eval/results/v21/*_details.json
