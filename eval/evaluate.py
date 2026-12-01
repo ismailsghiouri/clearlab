@@ -34,6 +34,8 @@ Metrics (one predicted row per analyte, matched to ground truth by analyte):
     false-reassurance rate        abnormal rows labelled Normal
     errors caught by Check        rows with a wrong value/unit/test (incl. spurious rows) marked Check
     check rate on correct rows    correctly read rows still marked Check (cost of caution)
+    needless check rate           (v2.1) the same, excluding rows that must be Check whatever their
+                                   value (below): correctly read rows that could have had a status
     required Check honored        (v2.1) rows that must be Check whatever their value (sex hormones,
                                    a CRP that does not say whether it is hs-CRP) and were; these rows
                                    count in neither the abnormal nor the normal rows
@@ -99,7 +101,7 @@ def score_report(truth: dict, results: list[dict], scored: frozenset[str] | None
     c = dict.fromkeys(("rows", "name", "value", "unit", "all_fields", "abnormal", "abn_correct",
                        "abn_flagged", "abn_reassured", "errors", "errors_checked", "correct",
                        "correct_checked", "spurious", "normal", "normal_ok", "must_check",
-                       "must_check_ok"), 0)
+                       "must_check_ok", "optional_correct", "optional_correct_checked"), 0)
     truth_keys = set()
     for t in truth["rows"]:
         key = t["analyte"]
@@ -134,6 +136,9 @@ def score_report(truth: dict, results: list[dict], scored: frozenset[str] | None
         if fields_ok:
             c["correct"] += 1
             c["correct_checked"] += p["status"] == CHECK
+            if not must_check:
+                c["optional_correct"] += 1
+                c["optional_correct_checked"] += p["status"] == CHECK
         else:
             c["errors"] += 1
             c["errors_checked"] += p["status"] == CHECK
@@ -167,7 +172,8 @@ def denominators(s: dict) -> dict[str, int]:
             "row_accuracy_all_fields": rows, "abnormal_sensitivity": abn, "abnormal_flagged": abn,
             "false_reassurance_rate": abn, "normal_specificity": rows - abn - must,
             "errors_caught_by_check": s["error_rows"], "check_rate_on_correct_rows": correct,
-            "required_check_honored": must}
+            "required_check_honored": must,
+            "needless_check_rate": s.get("optional_correct_rows", 0)}
 
 
 def ci95(s: dict) -> dict[str, dict]:
@@ -211,6 +217,8 @@ def _summary(tot: dict, reports: int, div) -> dict:
         "check_rate_on_correct_rows": div(tot["correct_checked"], tot["correct"]),
         "required_check_rows": tot["must_check"],
         "required_check_honored": div(tot["must_check_ok"], tot["must_check"]),
+        "optional_correct_rows": tot["optional_correct"],
+        "needless_check_rate": div(tot["optional_correct_checked"], tot["optional_correct"]),
     }
 
 
@@ -270,6 +278,7 @@ ROWS = [
     ("Normal rows labelled Normal", "normal_specificity"),
     ("Errors caught by Check", "errors_caught_by_check"),
     ("Check rate on correctly read rows", "check_rate_on_correct_rows"),
+    ("Needless Check (correct rows, excluding required Check)", "needless_check_rate"),
     ("Required Check honored (sex hormones, unclear CRP)", "required_check_honored"),
 ]
 
