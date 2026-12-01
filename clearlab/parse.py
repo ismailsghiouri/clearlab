@@ -247,6 +247,11 @@ def match_name(tokens: Sequence[Token]) -> tuple[str | None, float, str]:
     return key, score, text
 
 
+def _fix_oh(norm: str) -> str:
+    """A normalized name with "0h" (the O of "25-OH" read as zero) as "oh"."""
+    return re.sub(r"\b0h\b", "oh", norm)
+
+
 def _blocked(key: str, norm: str) -> bool:
     words = set(norm.split())
     if key in _BLOCKED_NEW and words & _BLOCKED_ANY:
@@ -338,6 +343,8 @@ def _name_variants(text: str) -> list[str]:
     out += [re.sub(r"(?<=a)[il](?=c\b)", "1", v) for v in [normalize_name(text), *out]]
     # "1" read as l or I in "B12": "Bl2", "BI2" (v2.1).
     out += [re.sub(r"\bb[il]2\b", "b12", v) for v in out]
+    # "O" read as zero in "25-OH": "25-0H" (v2.1).
+    out += [_fix_oh(v) for v in out]
     return [v for v in dict.fromkeys(out) if v]
 
 
@@ -567,7 +574,7 @@ def parse_line(tokens: Sequence[Token], decimal_comma: bool) -> ParsedRow | None
     # swallowed ("Ferritin, serum 45" matches "ferritin" only after dropping its comma tail).
     for j in range(min(len(tokens) - 1, idx + 2), idx, -1):
         if (all(any(c.isalpha() for c in t.text) for t in tokens[idx:j])
-                and normalize_name(" ".join(t.text for t in tokens[:j])) in _NAMES):
+                and _fix_oh(normalize_name(" ".join(t.text for t in tokens[:j]))) in _NAMES):
             idx = j
             break
     name_toks, rest = tokens[:idx], tokens[idx:]

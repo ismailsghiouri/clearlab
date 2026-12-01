@@ -221,3 +221,12 @@ def test_value_on_printed_limit_left_unflagged_by_a_flagging_lab_is_normal():
 
 def test_value_inside_printed_range_is_normal():
     assert evaluate_row(_printed(140, 136.0, 145.0), 40, "male")["status"] == "ok"
+
+
+@pytest.mark.parametrize("line", ["Vitamin D (25-0H) 37.7 ng/mL 30.0-60.0 ng/mL",
+                                  "Vitamin D (25-0H) 49.6 ng/mL (30.0 - 60.0)"])
+def test_25_oh_read_with_a_zero_is_not_a_flag(line):
+    rows = parse_words(words(line))
+    assert len(rows) == 1
+    r = rows[0]
+    assert (r.analyte, r.value, r.unit, r.flag) == ("vitamin_d", float(line.split()[3]), "ng/mL", "")

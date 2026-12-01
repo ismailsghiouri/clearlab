@@ -1,5 +1,5 @@
 {
-  "git_commit": "66b91fdaf93563dd1d7e19e46e2a72bb21acacd5",
+  "git_commit": "7d74560eb0681e6c3ddc216aae168e122f57ed79",
   "tesseract_version": "5.4.0.20240606",
   "splits": {
     "dev": {
@@ -221,18 +221,18 @@
         "unit_accuracy": 0.7886,
         "row_accuracy_all_fields": 0.7553,
         "abnormal_rows": 94,
-        "abnormal_sensitivity": 0.7128,
+        "abnormal_sensitivity": 0.7447,
         "abnormal_flagged": 0.9255,
         "false_reassurance_rate": 0.0,
-        "normal_specificity": 0.7077,
+        "normal_specificity": 0.7231,
         "error_rows": 63,
         "spurious_rows": 0,
         "errors_caught_by_check": 1.0,
-        "check_rate_on_correct_rows": 0.3522,
+        "check_rate_on_correct_rows": 0.3333,
         "required_check_rows": 132,
         "required_check_honored": 0.8712,
         "optional_correct_rows": 228,
-        "needless_check_rate": 0.0965,
+        "needless_check_rate": 0.0702,
         "ci95": {
           "name_accuracy": [
             0.8732,
@@ -251,8 +251,8 @@
             0.794
           ],
           "abnormal_sensitivity": [
-            0.6144,
-            0.7945
+            0.6481,
+            0.822
           ],
           "abnormal_flagged": [
             0.8542,
@@ -263,24 +263,24 @@
             0.0393
           ],
           "normal_specificity": [
-            0.6403,
-            0.767
+            0.6564,
+            0.7811
           ],
           "errors_caught_by_check": [
             0.9425,
             1.0
           ],
           "check_rate_on_correct_rows": [
-            0.3018,
-            0.4062
+            0.2838,
+            0.3869
           ],
           "required_check_honored": [
             0.8034,
             0.918
           ],
           "needless_check_rate": [
-            0.0646,
-            0.1418
+            0.0437,
+            0.1109
           ]
         }
       }
