@@ -71,6 +71,290 @@
           0.1057
         ]
       }
+    },
+    "baseline": {
+      "reports": 50,
+      "rows": 421,
+      "name_accuracy": 0.7862,
+      "value_accuracy": 0.62,
+      "unit_accuracy": 0.6247,
+      "row_accuracy_all_fields": 0.5249,
+      "abnormal_rows": 94,
+      "abnormal_sensitivity": 0.617,
+      "abnormal_flagged": 0.7766,
+      "false_reassurance_rate": 0.0319,
+      "normal_specificity": 0.559,
+      "error_rows": 111,
+      "spurious_rows": 1,
+      "errors_caught_by_check": 0.6396,
+      "check_rate_on_correct_rows": 0.2941,
+      "required_check_rows": 132,
+      "required_check_honored": 0.7652,
+      "optional_correct_rows": 157,
+      "needless_check_rate": 0.0064,
+      "ci95": {
+        "name_accuracy": [
+          0.7446,
+          0.8227
+        ],
+        "value_accuracy": [
+          0.5727,
+          0.665
+        ],
+        "unit_accuracy": [
+          0.5775,
+          0.6696
+        ],
+        "row_accuracy_all_fields": [
+          0.4772,
+          0.5722
+        ],
+        "abnormal_sensitivity": [
+          0.516,
+          0.7089
+        ],
+        "abnormal_flagged": [
+          0.6825,
+          0.849
+        ],
+        "false_reassurance_rate": [
+          0.0109,
+          0.0897
+        ],
+        "normal_specificity": [
+          0.4888,
+          0.6269
+        ],
+        "errors_caught_by_check": [
+          0.547,
+          0.7229
+        ],
+        "check_rate_on_correct_rows": [
+          0.238,
+          0.3573
+        ],
+        "required_check_honored": [
+          0.686,
+          0.8293
+        ],
+        "needless_check_rate": [
+          0.0011,
+          0.0352
+        ]
+      }
+    },
+    "no_preprocess": {
+      "reports": 50,
+      "rows": 421,
+      "name_accuracy": 0.7862,
+      "value_accuracy": 0.62,
+      "unit_accuracy": 0.6247,
+      "row_accuracy_all_fields": 0.5249,
+      "abnormal_rows": 94,
+      "abnormal_sensitivity": 0.4574,
+      "abnormal_flagged": 0.7979,
+      "false_reassurance_rate": 0.0106,
+      "normal_specificity": 0.5385,
+      "error_rows": 111,
+      "spurious_rows": 1,
+      "errors_caught_by_check": 0.964,
+      "check_rate_on_correct_rows": 0.3394,
+      "required_check_rows": 132,
+      "required_check_honored": 0.7652,
+      "optional_correct_rows": 157,
+      "needless_check_rate": 0.0701,
+      "ci95": {
+        "name_accuracy": [
+          0.7446,
+          0.8227
+        ],
+        "value_accuracy": [
+          0.5727,
+          0.665
+        ],
+        "unit_accuracy": [
+          0.5775,
+          0.6696
+        ],
+        "row_accuracy_all_fields": [
+          0.4772,
+          0.5722
+        ],
+        "abnormal_sensitivity": [
+          0.3604,
+          0.5578
+        ],
+        "abnormal_flagged": [
+          0.7057,
+          0.8666
+        ],
+        "false_reassurance_rate": [
+          0.0019,
+          0.0578
+        ],
+        "normal_specificity": [
+          0.4684,
+          0.607
+        ],
+        "errors_caught_by_check": [
+          0.911,
+          0.9859
+        ],
+        "check_rate_on_correct_rows": [
+          0.2802,
+          0.4041
+        ],
+        "required_check_honored": [
+          0.686,
+          0.8293
+        ],
+        "needless_check_rate": [
+          0.0396,
+          0.1211
+        ]
+      }
+    },
+    "no_check": {
+      "reports": 50,
+      "rows": 421,
+      "name_accuracy": 0.905,
+      "value_accuracy": 0.8551,
+      "unit_accuracy": 0.7886,
+      "row_accuracy_all_fields": 0.7553,
+      "abnormal_rows": 94,
+      "abnormal_sensitivity": 0.8298,
+      "abnormal_flagged": 0.9149,
+      "false_reassurance_rate": 0.0106,
+      "normal_specificity": 0.7795,
+      "error_rows": 63,
+      "spurious_rows": 0,
+      "errors_caught_by_check": 0.7937,
+      "check_rate_on_correct_rows": 0.283,
+      "required_check_rows": 132,
+      "required_check_honored": 0.8712,
+      "optional_correct_rows": 228,
+      "needless_check_rate": 0.0,
+      "ci95": {
+        "name_accuracy": [
+          0.8732,
+          0.9294
+        ],
+        "value_accuracy": [
+          0.8183,
+          0.8855
+        ],
+        "unit_accuracy": [
+          0.7471,
+          0.8249
+        ],
+        "row_accuracy_all_fields": [
+          0.7121,
+          0.794
+        ],
+        "abnormal_sensitivity": [
+          0.7413,
+          0.8924
+        ],
+        "abnormal_flagged": [
+          0.841,
+          0.9562
+        ],
+        "false_reassurance_rate": [
+          0.0019,
+          0.0578
+        ],
+        "normal_specificity": [
+          0.7162,
+          0.832
+        ],
+        "errors_caught_by_check": [
+          0.6783,
+          0.8752
+        ],
+        "check_rate_on_correct_rows": [
+          0.2363,
+          0.3349
+        ],
+        "required_check_honored": [
+          0.8034,
+          0.918
+        ],
+        "needless_check_rate": [
+          0.0,
+          0.0166
+        ]
+      }
+    },
+    "cited_range_only": {
+      "reports": 50,
+      "rows": 421,
+      "name_accuracy": 0.905,
+      "value_accuracy": 0.8551,
+      "unit_accuracy": 0.7886,
+      "row_accuracy_all_fields": 0.7553,
+      "abnormal_rows": 94,
+      "abnormal_sensitivity": 0.766,
+      "abnormal_flagged": 0.9255,
+      "false_reassurance_rate": 0.0,
+      "normal_specificity": 0.7282,
+      "error_rows": 63,
+      "spurious_rows": 0,
+      "errors_caught_by_check": 1.0,
+      "check_rate_on_correct_rows": 0.327,
+      "required_check_rows": 132,
+      "required_check_honored": 0.8712,
+      "optional_correct_rows": 228,
+      "needless_check_rate": 0.0614,
+      "ci95": {
+        "name_accuracy": [
+          0.8732,
+          0.9294
+        ],
+        "value_accuracy": [
+          0.8183,
+          0.8855
+        ],
+        "unit_accuracy": [
+          0.7471,
+          0.8249
+        ],
+        "row_accuracy_all_fields": [
+          0.7121,
+          0.794
+        ],
+        "abnormal_sensitivity": [
+          0.671,
+          0.8401
+        ],
+        "abnormal_flagged": [
+          0.8542,
+          0.9635
+        ],
+        "false_reassurance_rate": [
+          0.0,
+          0.0393
+        ],
+        "normal_specificity": [
+          0.6618,
+          0.7858
+        ],
+        "errors_caught_by_check": [
+          0.9425,
+          1.0
+        ],
+        "check_rate_on_correct_rows": [
+          0.2778,
+          0.3804
+        ],
+        "required_check_honored": [
+          0.8034,
+          0.918
+        ],
+        "needless_check_rate": [
+          0.0369,
+          0.1004
+        ]
+      }
     }
   }
 }
