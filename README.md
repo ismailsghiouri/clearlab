@@ -23,7 +23,7 @@ ClearLab is an educational tool, not a medical device. It does not replace your 
 1. **Read (OCR).** Tesseract (`eng`) reads the image, after preprocessing: grayscale,
    upscaling small text, denoising, deskewing, adaptive thresholding and removal of dot leaders.
    PDFs are rendered (page 1, 200 dpi).
-2. **Extract.** A rule-based parser finds the test name (fuzzy matching against 23 supported
+2. **Extract.** A rule-based parser finds the test name (fuzzy matching against the supported
    tests and their common aliases), the value, the unit, the lab's H/L flag and the lab's printed
    range.
 3. **Convert.** Each value is converted to the test's canonical unit (e.g. mmol/L to mg/dL).
@@ -35,12 +35,18 @@ ClearLab is an educational tool, not a medical device. It does not replace your 
 6. **Flag.** A row is marked **Check** when the reading is uncertain: low OCR confidence; a
    repaired or unreadable value; a missing or unrecognized unit; a physiologically implausible
    value; a value more than 5x beyond the range that would fit with the decimal point moved one
-   place (unless the lab's printed H/L flag or range confirms the reading); or a lab H/L flag
-   that disagrees with the computed status.
+   place (unless the lab's printed H/L flag or range confirms the reading); a lab H/L flag
+   that disagrees with the computed status; (v2.1) one uncertain digit inside an otherwise
+   confident value; (v2.1) a value exactly on a printed range limit with no flag to settle it.
 
-Supported tests: hemoglobin, hematocrit, red and white blood cells, platelets, MCV, ferritin,
-iron, glucose, HbA1c, total/LDL/HDL cholesterol, triglycerides, creatinine, BUN, urea, ALT,
-AST, GGT, total bilirubin, TSH and free T4.
+Supported tests (compared with a range): hemoglobin, hematocrit, red and white blood cells,
+platelets, MCV, ferritin, iron, glucose, HbA1c, total/LDL/HDL cholesterol, triglycerides,
+creatinine, BUN, urea, ALT, AST, GGT, total bilirubin, TSH and free T4; added in v2.1: sodium,
+potassium, chloride, calcium, magnesium, CRP, hs-CRP, vitamin D (25-OH), vitamin B12 and folate.
+
+Recognized but always **Check** (v2.1): estradiol, LH, FSH, progesterone and prolactin, whose
+normal range depends on the menstrual cycle phase, pregnancy or menopause; and a CRP whose
+report does not say whether it is standard or high-sensitivity CRP.
 
 ## How to run locally
 
@@ -88,24 +94,29 @@ stored.
 python -m pytest                                      # unit tests
 python -m eval.generate --check                       # v1 synthetic reports (fixed seed)
 python -m eval.generate --set v2 --check              # v2 synthetic layouts (own seed)
+python -m eval.generate --set v21 --check             # v2.1 reports with the new tests (own seed)
 python -m eval.external.fetch                         # download external-dev samples
 python -m eval.external.fetch --set test              # download external-test samples
 
 python -m eval.evaluate                               # dev split, all configurations
 python -m eval.evaluate --split dev2                  # v2-layout dev split
+python -m eval.evaluate --split dev21                 # v2.1 dev split
 python -m eval.evaluate --split external-dev          # samples seen during v2 development
 
-python -m eval.evaluate --split test --final          # held out: run once, for the final numbers
+python -m eval.evaluate --split test21 --final        # held out: run once, for the final numbers
+python -m eval.evaluate --split test --final
 python -m eval.evaluate --split test2 --final
 python -m eval.evaluate --split external-test --final
 
 python -m eval.evaluate --ci-table                    # all saved results with 95% intervals
 ```
 
-Results go to `eval/results/v2/<split>.json` and are merged into `eval/results_v2.json` (with
-the git commit and Tesseract version). The v2 numbers below come from a **single run at the
-git tag `eval-freeze-v2`**; the v1 numbers are kept unchanged from the tag `eval-freeze`
-(`eval/results.json`). No tuning was done after either tag.
+The evaluation script at `main` is the v2.1 one: results go to `eval/results/v21/<split>.json`
+and are merged into `eval/results_v21.json` (with the git commit and Tesseract version). The
+v2.1 numbers below come from a **single run at the git tag `eval-freeze-v2.1`**. The v2 numbers
+are kept unchanged from the tag `eval-freeze-v2` (`eval/results_v2.json`, `eval/results/v2/`),
+and the v1 numbers from the tag `eval-freeze` (`eval/results.json`). No tuning was done after
+any of the tags. To reproduce v1 or v2 exactly, check out its tag.
 
 **Data.** All synthetic data is generated with fixed seeds; patients are fictional.
 
@@ -113,6 +124,7 @@ git tag `eval-freeze-v2`**; the v1 numbers are kept unchanged from the tag `eval
 |---|---|---|
 | dev / test | 50 / 100 synthetic reports, 4 layouts (v1 generator) | dev: v1 and v2 development. test: held out |
 | dev2 / test2 | 50 / 100 synthetic reports, 4 new layouts copying real column orders and units (v2) | dev2: v2 development. test2: held out |
+| dev21 / test21 | 50 / 100 synthetic reports with the v2.1 tests, all 8 layouts, 48% tilted phone photos (v2.1, own seed) | dev21: v2.1 development. test21: held out |
 | external-dev | 14 public sample reports (Drlogy, Flabs, ARUP) | v1: held out. **v2: seen during development** |
 | external-test | 20 public sample reports from 5 new publishers (CoreLab LIS, Access Medical Laboratories, MyPathologic, AMPATH, Cliniqa) | held out, labelled before the pipeline ran on them |
 
@@ -137,9 +149,89 @@ Every proportion is shown as **rate (k/n) [95% Wilson interval]**.
 
 **Ablation baseline**: the raw image goes straight to Tesseract (no preprocessing) and the
 pipeline always outputs Low/Normal/High (no Check gating). Further single-component ablations
-are in `eval/results_v2.json`.
+are in `eval/results_v2.json` and `eval/results_v21.json`.
+
+v2.1 adds two metrics: *Needless Check* (correctly read rows marked Check, excluding rows that
+must be Check whatever their value) and *Required Check honored* (sex hormones and CRP of
+unclear type that were marked Check). On the splits made before v2.1, only the 23 v2 tests are
+labelled, so rows for the new tests are not scored there.
 
 ## Results
+
+The v2.1 results come first; the v2 results and the v1/v2 comparison follow unchanged.
+
+### v2.1 additions (held out, one run at `eval-freeze-v2.1`)
+
+v2.1 adds 10 tests compared with a range (sodium, potassium, chloride, calcium, magnesium, CRP,
+hs-CRP, vitamin D, vitamin B12, folate) and 5 sex hormones that are recognized but always marked
+Check. It also adds two Check rules: one uncertain digit inside an otherwise confident value
+(Tesseract's per-character confidences and LSTM alternatives), and a value exactly on a printed
+range limit with no flag to settle it. A flag printed in italics or blurred can now be read
+from the OCR's alternative characters. The new ranges are ABIM (January 2026), cited per row in
+`data/reference_ranges.csv`. Tuning was done on dev21 (and checked on dev, dev2 and
+external-dev, which were required not to get worse), never on a held-out split.
+
+**The new tests are evaluated on synthetic data only.** None of the real sample sets labels
+them, so there is no real-report evidence for v2.1's new tests yet.
+
+**Merge rule, set before the run:** v2.1 replaces v2 on `main` only if false reassurance on
+every held-out set is not worse than v2 and is at most 1% on test21. Both conditions held
+(point estimates), so v2.1 is the live version.
+
+**Synthetic test21 split** (100 reports, 803 rows, 146 abnormal; 48 of the 100 reports are tilted
+phone photos, 33 have italic flags)
+
+| Metric | Full pipeline | Baseline |
+|---|---:|---:|
+| Test name accuracy | 83.9% (674/803) [81.2–86.3] | 78.6% (631/803) [75.6–81.3] |
+| Value accuracy | 75.7% (608/803) [72.6–78.5] | 62.5% (502/803) [59.1–65.8] |
+| Unit accuracy | 73.0% (586/803) [69.8–75.9] | 58.4% (469/803) [55.0–61.8] |
+| All three fields correct | **68.0% (546/803) [64.7–71.1]** | 48.7% (391/803) [45.2–52.1] |
+| Abnormal sensitivity (correct Low/High) | 63.7% (93/146) [55.6–71.0] | 56.9% (83/146) [48.7–64.6] |
+| Abnormal flagged (Low/High/Check) | 87.0% (127/146) [80.6–91.5] | 81.5% (119/146) [74.4–87.0] |
+| False-reassurance rate | **0.0% (0/146) [0.0–2.6]** | 0.7% (1/146) [0.1–3.8] |
+| Errors caught by Check | **99.2% (128/129) [95.7–99.9]** | 79.3% (195/246) [73.8–83.9] |
+| Needless Check | 9.6% (37/387) [7.0–12.9] | 0.7% (2/288) [0.2–2.5] |
+| Required Check honored (sex hormones, unclear CRP) | 79.8% (201/252) [74.4–84.3] | 77.4% (195/252) [71.8–82.1] |
+
+What these numbers mean:
+
+- **No false reassurance, but the interval is wide.** 0 of 146 abnormal rows were labelled
+  Normal; with 95% confidence the true rate is at most 2.6%, so the data cannot show that it is
+  below the 1% target, only that the point estimate is.
+- **Missed rows are the main weakness.** The full pipeline output no row at all for 16.1%
+  (129/803) [13.7–18.8] of the printed tests, including 19 of the 146 abnormal rows (13.0%
+  [8.5–19.4]) and all 51 required-Check rows that were not honored. A missed row is not
+  reassurance (the user sees no result for that test), but it is not a warning either. Every
+  required-Check row that was output was marked Check.
+- **Tilted phone photos are much harder.** All three fields correct: 49.4% (206/417)
+  [44.6–54.2] on the photo reports vs 88.1% (340/386) [84.5–91.0] on flat scans; 112 of the
+  129 missed rows were on photos.
+- **Check costs more here.** 35.9% of correctly read rows were marked Check, but most of these
+  are sex hormones that are always Check by design; excluding them, 9.6% were needless.
+
+**v2 vs v2.1 on the v2 held-out sets** (full pipeline; the v2.1 tests are not scored here)
+
+| | v2 (`eval-freeze-v2`) | v2.1 (`eval-freeze-v2.1`) |
+|---|---:|---:|
+| **Synthetic test**: all three fields correct | 87.0% (753/866) [84.5–89.0] | 87.0% (753/866) [84.5–89.0] |
+| Synthetic test: abnormal sensitivity | 79.9% (199/249) [74.5–84.4] | 79.9% (199/249) [74.5–84.4] |
+| Synthetic test: false reassurance | 0.4% (1/249) [0.1–2.2] | 0.4% (1/249) [0.1–2.2] |
+| Synthetic test: Check on correctly read rows | 8.5% (64/753) [6.7–10.7] | 8.6% (65/753) [6.8–10.8] |
+| **Synthetic test2**: all three fields correct | 88.0% (813/924) [85.7–89.9] | 88.0% (813/924) [85.7–89.9] |
+| Synthetic test2: abnormal sensitivity | 77.5% (217/280) [72.3–82.0] | 77.5% (217/280) [72.3–82.0] |
+| Synthetic test2: false reassurance | 0.0% (0/280) [0.0–1.4] | 0.0% (0/280) [0.0–1.4] |
+| Synthetic test2: Check on correctly read rows | 6.0% (49/813) [4.6–7.9] | 6.3% (51/813) [4.8–8.2] |
+| **External-test** (20 real samples): all three fields correct | 72.7% (80/110) [63.7–80.2] | 72.7% (80/110) [63.7–80.2] |
+| External-test: abnormal sensitivity | 100.0% (9/9) [70.1–100.0] | 100.0% (9/9) [70.1–100.0] |
+| External-test: false reassurance | 0.0% (0/9) [0.0–29.9] | 0.0% (0/9) [0.0–29.9] |
+| External-test: Check on correctly read rows | 0.0% (0/80) [0.0–4.6] | 1.2% (1/80) [0.2–6.8] |
+
+On the v2 tests, v2.1 reads exactly the same values as v2. The only differences are 4 rows,
+read correctly and Normal in v2, that v2.1 now marks Check: two values exactly on a printed range
+limit (an HbA1c of 4.0 on test, a BUN of 20 on external-test) and two values with one uncertain
+digit (bilirubin and TSH on test2). No abnormal row changed status. The CoreLab problem found
+in v2 (preprocessing hurts ruled-grid PDFs) was not addressed in v2.1.
 
 ### v2 final results (held out, one run at `eval-freeze-v2`)
 
@@ -261,10 +353,10 @@ high liver enzymes (ALT 206, GGT 263) into Check.
   Rows for tests ClearLab does not support (e.g. total T3/T4, MCH, sodium) are never labelled.
 
 <details>
-<summary>All splits with 95% intervals (v1 frozen, v2 development splits)</summary>
+<summary>All splits with 95% intervals (v1 frozen, v2 and v2.1 development splits)</summary>
 
 Generated by `python -m eval.evaluate --ci-table`. v1 test and v1 external were held out at
-`eval-freeze`; dev, dev2 and (for v2) external-dev were used for tuning, so their numbers are
+`eval-freeze`; dev, dev2, dev21 and (for v2 and v2.1) external-dev were used for tuning, so their numbers are
 optimistic.
 
 #### v1 (eval-freeze): dev
@@ -369,6 +461,30 @@ optimistic.
 
 14 reports, 47 result rows, 22 abnormal. Cells: rate (k/n) [95% Wilson interval].
 
+#### v2.1: dev21
+
+| Metric | full | baseline |
+|---|---:|---:|
+| Test name accuracy | 90.5% (381/421) [87.3–92.9] | 78.6% (331/421) [74.5–82.3] |
+| Value accuracy | 85.5% (360/421) [81.8–88.5] | 62.0% (261/421) [57.3–66.5] |
+| Unit accuracy | 78.9% (332/421) [74.7–82.5] | 62.5% (263/421) [57.8–67.0] |
+| All three fields correct | 75.5% (318/421) [71.2–79.4] | 52.5% (221/421) [47.7–57.2] |
+| Abnormal sensitivity (correct Low/High) | 75.5% (71/94) [66.0–83.1] | 61.7% (58/94) [51.6–70.9] |
+| Abnormal flagged (Low/High/Check) | 92.5% (87/94) [85.4–96.4] | 77.7% (73/94) [68.2–84.9] |
+| False-reassurance rate (abnormal -> Normal) | 0.0% (0/94) [0.0–3.9] | 3.2% (3/94) [1.1–9.0] |
+| Normal rows labelled Normal | 72.3% (141/195) [65.6–78.1] | 55.9% (109/195) [48.9–62.7] |
+| Errors caught by Check | 100.0% (63/63) [94.2–100.0] | 64.0% (71/111) [54.7–72.3] |
+| Check rate on correctly read rows | 33.0% (105/318) [28.1–38.4] | 29.4% (65/221) [23.8–35.7] |
+| Needless Check (correct rows, excluding required Check) | 6.6% (15/228) [4.0–10.6] | 0.6% (1/157) [0.1–3.5] |
+| Required Check honored (sex hormones, unclear CRP) | 87.1% (115/132) [80.3–91.8] | 76.5% (101/132) [68.6–82.9] |
+
+50 reports, 421 result rows, 94 abnormal. Cells: rate (k/n) [95% Wilson interval].
+
+The v2.1 results on dev, dev2 and external-dev (all configurations) are in `eval/results_v21.json`.
+Full pipeline, v2 to v2.1: all-fields accuracy is unchanged on all three; Check on correctly read
+rows rose slightly on dev (9.5% to 10.0%) and dev2 (7.0% to 7.2%); the dev2 false reassurance below
+(v2) became a Check in v2.1 (dev2 false reassurance 1/148 to 0/148).
+
 The dev2 false reassurance is an HbA1c of 20 mmol/mol, just below the lower limit: the
 generator prints that range rounded to "20 – 38" and OCR lost the `L*` flag.
 
@@ -383,9 +499,18 @@ generator prints that range rounded to "20 – 38" and OCR lost the `L*` flag.
   not fixed).
 - **Rows close together.** A value printed on a neighbouring line can be taken for the test
   (VLDL read as LDL on one report) without a Check.
+- **Missed rows (v2.1).** On test21, 16% of printed tests produced no row at all (13% of the
+  abnormal ones); 112 of the 129 missed rows were on tilted phone photos. The user sees no
+  result for those tests.
+- **New tests are validated on synthetic data only (v2.1).** Sodium, potassium, chloride,
+  calcium, magnesium, CRP, hs-CRP, vitamin D, B12 and folate have no real-report evaluation yet.
+- **Sex hormones are never interpreted.** Estradiol, LH, FSH, progesterone and prolactin are
+  always Check, because their range depends on the cycle phase, pregnancy or menopause.
 - **Tilted phone photos (manual test on the live app, after the v2 freeze).** On a fictional,
   synthetic phone photo of a report taken at an angle (age 34, female), three problems showed up.
-  The v2 pipeline and its results were not changed for this.
+  The v2 pipeline and its results were not changed for this; v2.1 targets the first and third
+  (per-digit confidence, italic flags from OCR alternatives) and adds tilted photos to the
+  synthetic data. That photo was not used to tune v2.1 and was not re-scored.
   - WBC printed 11.6 was read as 21.6 and shown "Read with confidence". The status (High) was
     right by luck; the value was wrong and no Check was raised. Tesseract gives one confidence per
     word, so a single misread digit inside a word it is otherwise sure of does not lower that score.
@@ -405,7 +530,7 @@ generator prints that range rounded to "20 – 38" and OCR lost the `L*` flag.
   live app runs the Debian package (5.3.x), and OCR output, and therefore the numbers, can
   differ slightly between versions.
 - **One page.** Only the first page of a PDF is read.
-- **English only**, 23 tests, and a fixed list of units per test (e.g. `lakhs/μL` is not
+- **English only**, 33 tests compared with a range (plus 5 always-Check hormones), and a fixed list of units per test (e.g. `lakhs/μL` is not
   accepted).
 
 ## Attributions
